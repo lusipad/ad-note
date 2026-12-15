@@ -29,21 +29,41 @@ data class DeviceInfo(
 
 object DeviceDetector {
 
+    /**
+     * 探测系统 BootClasspath 中是否存在文石底层 EPD 框架类（得到阅读器 Max 等文石代工定制固件均内置该类）。
+     */
+    private val hasOnyxFrameworkInRom: Boolean by lazy {
+        hasClass("android.onyx.ViewUpdateHelper") ||
+            hasClass("android.onyx.hardware.DeviceController")
+    }
+
+    private fun hasClass(name: String): Boolean =
+        try {
+            Class.forName(name, false, DeviceDetector::class.java.classLoader)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+
     fun detect(
         manufacturer: String = Build.MANUFACTURER.orEmpty(),
         brand: String = Build.BRAND.orEmpty(),
         model: String = Build.MODEL.orEmpty(),
         device: String = Build.DEVICE.orEmpty(),
+        onyxRomPresent: Boolean = hasOnyxFrameworkInRom,
     ): DeviceInfo {
         val fields = listOf(
             manufacturer.lowercase(),
             brand.lowercase(),
             model.lowercase(),
-            device.lowercase()
+            device.lowercase(),
         )
 
         val detectedBrand = when {
-            containsAny(fields, "onyx", "boox", "dedao", "getread") -> DeviceBrand.ONYX
+            onyxRomPresent || containsAny(
+                fields,
+                "onyx", "boox", "dedao", "getread", "luojilab", "luoji", "iget", "noteair",
+            ) -> DeviceBrand.ONYX
             containsAny(fields, "ireader", "zhangyue") -> DeviceBrand.IREADER
             containsAny(fields, "xiaomi", "redmi") -> DeviceBrand.XIAOMI
             containsAny(fields, "vivo", "iqoo") -> DeviceBrand.VIVO

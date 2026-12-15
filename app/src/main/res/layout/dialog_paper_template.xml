@@ -9,17 +9,18 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="底质模板（格线类型）"
-        android:textSize="12sp"
+        android:text="纸张底纹（像素对齐锐利格线）"
+        android:textSize="13sp"
         android:textStyle="bold"
-        android:textColor="@color/text_secondary"
+        android:textColor="@color/text_primary"
         android:layout_marginBottom="8dp" />
 
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:overScrollMode="never"
         android:scrollbars="none"
-        android:layout_marginBottom="8dp">
+        android:layout_marginBottom="10dp">
         <LinearLayout
             android:id="@+id/layoutTemplateCategoryChips"
             android:layout_width="wrap_content"
@@ -30,6 +31,7 @@
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:overScrollMode="never"
         android:scrollbars="none"
         android:layout_marginBottom="16dp">
         <LinearLayout
@@ -42,7 +44,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="纸张底色（护眼与暗色模式）"
+        android:text="导出底色（墨水屏本机始终保持纯白高对比，导出至电脑 Obsidian 生效）"
         android:textSize="12sp"
         android:textStyle="bold"
         android:textColor="@color/text_secondary"
@@ -51,6 +53,7 @@
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:overScrollMode="never"
         android:scrollbars="none"
         android:layout_marginBottom="16dp">
         <LinearLayout
@@ -63,7 +66,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="自定义背景（图片或 PDF 第一页，铺满页面）"
+        android:text="自定义底图（图片或 PDF 首页）"
         android:textSize="12sp"
         android:textStyle="bold"
         android:textColor="@color/text_secondary"
@@ -80,18 +83,20 @@
             android:id="@+id/btnCustomBackground"
             style="@style/SelectionAction"
             android:layout_marginStart="0dp"
-            android:text="选择背景…" />
+            android:layout_height="38dp"
+            android:text="选择底图" />
 
         <Button
             android:id="@+id/btnClearBackground"
             style="@style/SelectionAction"
-            android:text="清除背景" />
+            android:layout_height="38dp"
+            android:text="清除底图" />
 
         <TextView
             android:id="@+id/tvBackgroundState"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="10dp"
             android:textSize="12sp"
             android:textColor="@color/text_tertiary" />
     </LinearLayout>
@@ -100,7 +105,7 @@
         android:id="@+id/cbApplyToAllPages"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="同时应用到本笔记所有页面"
+        android:text="应用到本笔记全部页面"
         android:textSize="13sp"
         android:textColor="@color/text_primary"
         android:buttonTint="@color/text_primary" />

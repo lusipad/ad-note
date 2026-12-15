@@ -1,39 +1,50 @@
 package com.adnote.pen
 
 import android.graphics.Color
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import com.onyx.android.sdk.api.device.epd.EpdController
 import com.onyx.android.sdk.api.device.epd.UpdateMode
+import kotlin.math.max
+import kotlin.math.min
 
+/**
+ * 墨水屏硬件波形分级刷新调度器（基于文石 EpdController 真实签名实现，非文石墨水屏与彩屏自适应降级）。
+ *
+ * 物理波形四级纪律：
+ * 1. [refreshUiControl]：纯黑白控件切换，使用 DU 二值波形（~50ms 瞬时翻转，零灰阶残影，不牵连画布）；
+ * 2. [refreshHandwritingPenUp] / [refreshRegion]：笔画落盘、局部擦除、单步撤销，仅刷新脏矩形区域
+ *    （优先 HAND_WRITING_REPAINT_MODE / GU_FAST / GU）；
+ * 3. [enterFastInteractiveMode] / [exitFastInteractiveMode]：平移、缩放、直尺拖拽、选区线框变换期间，
+ *    挂载 DU / ANIMATION_X 瞬态极速波形，松手后恢复并补一次局部灰阶清残影；
+ * 4. [fullRefresh]：GC16 全屏深刷，仅在翻页达到阈值或用户主动点击「全刷」时执行。
+ */
 object EinkRefresher {
 
     private var pageTurns = 0
-
     private var fastModeActive = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val isEinkScreen: Boolean by lazy {
+        DeviceDetector.detect().screenCategory == ScreenCategory.EINK
+    }
 
     /**
-     * 全刷屏幕以消除残影（GC16 波形）。
-     * 1. 优先调用文石 SDK EpdController (若在文石/得到设备上)。
-     * 2. 在掌阅 (iReader)、汉王等非文石墨水屏上，执行通用黑白交替闪刷，利用微胶囊物理特性消除残影。
-     * 3. 在普通彩屏（小米、vivo 等平板）上，仅执行常规重绘，不发生任何黑白闪烁。
+     * GC16 全屏刷新以彻底消除微胶囊残影。
      */
     fun fullRefresh(view: View) {
         pageTurns = 0
         val onyxSuccess = runCatching {
             EpdController.refreshScreen(view, UpdateMode.GC)
             true
-        }.recoverCatching {
-            EpdController.repaintEveryThing(UpdateMode.GC)
-            true
         }.getOrDefault(false)
 
         if (onyxSuccess) return
 
-        val deviceInfo = DeviceDetector.detect()
-        if (deviceInfo.screenCategory == ScreenCategory.EINK) {
+        if (isEinkScreen) {
             flashUniversalEink(view)
         } else {
             view.invalidate()
@@ -41,105 +52,152 @@ object EinkRefresher {
     }
 
     /**
-     * 翻页刷新：平时用文石的 16 级灰阶局部无闪刷新（REGAL/GU），每翻 [fullEvery] 页做一次 GC 全刷清残影。
-     * [fullEvery] 为 0 表示从不自动全刷。普通彩屏上什么也不做（正常重绘即可）。
+     * 翻页刷新：平时用无闪烁灰阶局部波形（REGAL / GU），每翻 [fullEvery] 页做一次 GC16 全刷。
      */
     fun onPageTurned(view: View, fullEvery: Int) {
         pageTurns++
         if (fullEvery > 0 && pageTurns >= fullEvery) {
-            if (DeviceDetector.detect().screenCategory == ScreenCategory.EINK) fullRefresh(view) else pageTurns = 0
+            if (isEinkScreen) fullRefresh(view) else pageTurns = 0
             return
         }
         refreshCanvasPartial(view)
     }
 
     /**
-     * 画布灰阶局部刷新：在内容修改（擦除、撤销、几何修正、荧光笔、弹窗关闭）后刷新画布。
-     * 严格优先使用 16 级灰阶模式（REGAL / GU），避免 1-bit DU 二值化模式吞噬浅灰纸张底纹线与铅笔/荧光笔灰阶。
+     * 提笔合成专用局部刷新：仅刷新本笔脏矩形区域，使用文石手写重绘专属波形。
+     */
+    fun refreshHandwritingPenUp(view: View, dirty: Rect?) {
+        val mode = modeNamed("HAND_WRITING_REPAINT_MODE")
+            ?: modeNamed("GU_FAST")
+            ?: modeNamed("GU")
+            ?: return
+        if (dirty != null && !dirty.isEmpty && view.width > 0 && view.height > 0) {
+            val l = max(0, dirty.left - 4)
+            val t = max(0, dirty.top - 4)
+            val r = min(view.width, dirty.right + 4)
+            val b = min(view.height, dirty.bottom + 4)
+            if (l < r && t < b) {
+                val ok = runCatching {
+                    EpdController.refreshScreenRegion(view, l, t, r, b, mode)
+                    true
+                }.recoverCatching {
+                    EpdController.invalidate(view, l, t, r, b, mode)
+                    true
+                }.getOrDefault(false)
+                if (ok) return
+            }
+        }
+        runCatching { EpdController.refreshScreen(view, mode) }
+    }
+
+    /**
+     * 画布指定脏矩形的 16 级灰阶局部刷新（擦除、单步撤销/重做、几何规整后使用）。
+     */
+    fun refreshRegion(view: View, dirty: Rect?) {
+        if (dirty == null || dirty.isEmpty || view.width <= 0 || view.height <= 0) {
+            refreshCanvasPartial(view)
+            return
+        }
+        val l = max(0, dirty.left - 6)
+        val t = max(0, dirty.top - 6)
+        val r = min(view.width, dirty.right + 6)
+        val b = min(view.height, dirty.bottom + 6)
+        if (l >= r || t >= b) {
+            refreshCanvasPartial(view)
+            return
+        }
+        val mode = preferredGrayMode() ?: return
+        val ok = runCatching {
+            EpdController.refreshScreenRegion(view, l, t, r, b, mode)
+            true
+        }.recoverCatching {
+            EpdController.invalidate(view, l, t, r, b, mode)
+            true
+        }.getOrDefault(false)
+        if (!ok) {
+            refreshCanvasPartial(view)
+        }
+    }
+
+    /**
+     * 整块画布的无闪 16 级灰阶刷新（弹窗关闭、整页替换、缩放档位切换后使用）。
      */
     fun refreshFast(view: View) {
         refreshCanvasPartial(view)
     }
 
-    /**
-     * 16 级灰阶无闪局部刷新（REGAL -> GU -> DU 兜底）。
-     */
     fun refreshCanvasPartial(view: View) {
-        val mode = modeNamed("REGAL") ?: modeNamed("GU") ?: modeNamed("DU") ?: return
+        val mode = preferredGrayMode() ?: return
         runCatching { EpdController.refreshScreen(view, mode) }
     }
 
     /**
-     * 纯黑白二值 UI 控件极速刷新（优先 DU 模式，~60ms 响应）：仅用于工具栏按钮、页码胶囊等纯黑白控件状态切换。
+     * 纯黑白 UI 控件极速微刷（优先 DU 二值波形，~50ms 响应）：仅刷新单个按钮、胶囊或工具栏。
      */
     fun refreshUiControl(view: View) {
-        val mode = modeNamed("DU") ?: modeNamed("GU") ?: return
-        runCatching { EpdController.refreshScreen(view, mode) }
+        val mode = modeNamed("DU") ?: modeNamed("GU_FAST") ?: modeNamed("GU") ?: return
+        runCatching {
+            EpdController.invalidate(view, mode)
+        }.onFailure {
+            runCatching { EpdController.refreshScreen(view, mode) }
+        }
     }
 
     /**
-     * 进入连续拖拽/缩放极速交互模式（A2 / Fast Mode）：
-     * 用于直尺拖动、套索选区线框变换、双指平移缩放期间，抑制多帧灰阶抖动残影。
+     * 进入连续拖拽/缩放极速交互模式（DU / ANIMATION_X）：
+     * 抑制双指平移缩放、直尺拖动、套索线框变换期间的多帧灰阶拖尾残影。
      */
     fun enterFastInteractiveMode(view: View) {
         if (fastModeActive) return
         fastModeActive = true
-        runCatching {
-            val epd = EpdController::class.java
-            val m = epd.methods.firstOrNull { it.name == "applyApplicationFastMode" && it.parameterTypes.size == 3 }
-            m?.invoke(null, "ad-note", true, true)
-        }.onFailure {
-            val mode = modeNamed("A2") ?: modeNamed("DU") ?: return@onFailure
-            runCatching { EpdController.setViewDefaultUpdateMode(view, mode) }
-        }
+        val fastMode = modeNamed("DU") ?: modeNamed("ANIMATION_X") ?: modeNamed("GU_FAST") ?: return
+        runCatching { EpdController.setViewDefaultUpdateMode(view, fastMode) }
+        runCatching { EpdController.applyTransientUpdate(fastMode) }
     }
 
     /**
-     * 退出连续交互极速模式，并立即执行一次 16 级灰阶 REGAL/GU 局部刷新恢复画质。
+     * 退出连续交互极速模式，恢复默认波形并补一次无闪灰阶刷新固化清晰线条。
      */
     fun exitFastInteractiveMode(view: View) {
         if (!fastModeActive) return
         fastModeActive = false
-        runCatching {
-            val epd = EpdController::class.java
-            val m = epd.methods.firstOrNull { it.name == "applyApplicationFastMode" && it.parameterTypes.size == 3 }
-            m?.invoke(null, "ad-note", false, true)
-        }.onFailure {
-            runCatching { EpdController.resetViewUpdateMode(view) }
-        }
+        runCatching { EpdController.clearTransientUpdate(false) }
+        runCatching { EpdController.resetViewUpdateMode(view) }
         refreshCanvasPartial(view)
     }
 
-    /** 按名称取刷新模式；不同 SDK 版本提供的模式不同，找不到返回 null。 */
+    private fun preferredGrayMode(): UpdateMode? {
+        val regalSupported = runCatching { EpdController.supportRegal() }.getOrDefault(false)
+        if (regalSupported) {
+            modeNamed("REGAL")?.let { return it }
+        }
+        return modeNamed("GU") ?: modeNamed("REGAL") ?: modeNamed("DU")
+    }
+
     private fun modeNamed(name: String): UpdateMode? =
-        runCatching { UpdateMode::class.java.enumConstants?.firstOrNull { it.toString() == name } }.getOrNull()
+        runCatching { UpdateMode.valueOf(name) }
+            .recoverCatching { UpdateMode.getTypeByName(name) }
+            .getOrNull()
 
     /**
-     * 通用墨水屏物理闪刷：在掌阅、汉王等无公开 API 的墨水屏上，通过全屏黑白反转
-     * 触发电子纸硬件控制器刷新微胶囊（保持 140ms 确保跨过墨水屏 TCon 采样周期），彻底消除残影。
+     * 非文石墨水屏（掌阅、汉王等无公开 SDK 机型）温和单脉冲清残影。
      */
     private fun flashUniversalEink(view: View) {
         val root = view.rootView as? ViewGroup ?: run {
             view.invalidate()
             return
         }
-
         val overlay = View(view.context).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
+                ViewGroup.LayoutParams.MATCH_PARENT,
             )
             setBackgroundColor(Color.BLACK)
         }
-
         root.addView(overlay)
-
-        Handler(Looper.getMainLooper()).postDelayed({
-            overlay.setBackgroundColor(Color.WHITE)
-            Handler(Looper.getMainLooper()).postDelayed({
-                runCatching { root.removeView(overlay) }
-                view.invalidate()
-            }, 90)
-        }, 140)
+        mainHandler.postDelayed({
+            runCatching { root.removeView(overlay) }
+            view.invalidate()
+        }, 95L)
     }
 }

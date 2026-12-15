@@ -7,14 +7,14 @@ import android.view.MotionPredictor
 import android.view.View
 import com.adnote.model.InkPoint
 import com.adnote.model.StylusButtonAction
+import kotlin.math.pow
 
 /**
- * 标准触控通道：小米、vivo 等普通平板以及没有厂商 SDK 的墨水屏。
+ * 标准触控手写通道：适用于非文石墨水屏（掌阅、汉王等）以及高刷安卓平板。
  *
- * - 采集 120/144Hz 历史点、压感与笔身倾角；
- * - Android 11+ 请求非缓冲事件分发，Android 14+ 使用系统运动预测补齐预览末端，降低视觉延迟；
- * - 笔尖悬停时回调位置；笔尾橡皮始终擦除，笔身按键可配置；
- * - 手指书写时如果第二根手指落下，取消当前笔画并把手势转交给画布（缩放、多指点按）。
+ * - 采集历史高频点（120Hz/144Hz）、电磁/电容压感与笔身倾角；
+ * - Android 11+ 请求非缓冲事件分发（Unbuffered Dispatch），Android 14+ 启用系统运动预测；
+ * - 严格手掌防误触：支持笔手分离（仅手写笔响应书写，手指交由画布做翻页、双指缩放与撤销）。
  */
 class MotionPenInput(
     var stylusOnly: Boolean = false,
@@ -22,6 +22,8 @@ class MotionPenInput(
 
     override val name: String
         get() = if (stylusOnly) "标准触控通道 (仅手写笔·防误触)" else "标准触控通道 (笔与手指均可)"
+
+    override val isHardwareBypass: Boolean = false
 
     private enum class Kind { DRAW, ERASE, ALT }
 
@@ -34,7 +36,7 @@ class MotionPenInput(
     private var predictionEnabled = true
     private var predictor: Any? = null
 
-    private val currentPoints = ArrayList<InkPoint>()
+    private val currentPoints = ArrayList<InkPoint>(256)
     private var kind = Kind.DRAW
     private var fingerStroke = false
     private var delegating = false
@@ -59,7 +61,6 @@ class MotionPenInput(
     private fun handleTouch(view: View, event: MotionEvent): Boolean {
         val listener = listener ?: return false
 
-        // 多指手势转交画布，直到所有手指抬起
         if (delegating) {
             gestureDelegate?.invoke(event)
             if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
@@ -72,7 +73,7 @@ class MotionPenInput(
         val toolType = event.getToolType(0)
         val isStylus = toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_ERASER
         if (stylusOnly && !isStylus) {
-            // 防误触：手指和手掌交给画布做平移、缩放、翻页
+            // 笔手分离：手指交给画布处理翻页、缩放、双指撤销
             return false
         }
 
@@ -82,7 +83,6 @@ class MotionPenInput(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (x < 0 || x > view.width || y < 0 || y > view.height) return false
-                // 手指可以书写时，接触面积像手掌的触摸不画线，交给画布忽略掉
                 if (!isStylus && event.getTouchMajor(0) > PALM_DP * view.resources.displayMetrics.density) return false
                 if (!isStylus && gestureDelegate != null && interceptFinger(event)) {
                     delegating = true
@@ -118,7 +118,6 @@ class MotionPenInput(
 
             MotionEvent.ACTION_MOVE -> {
                 if (currentPoints.isEmpty()) return false
-                // 收集高精度历史点（针对 120Hz/144Hz 高刷平板如小米平板、vivo Pad 的高频采样）
                 for (h in 0 until event.historySize) {
                     currentPoints.add(
                         InkPoint(
@@ -139,7 +138,7 @@ class MotionPenInput(
             MotionEvent.ACTION_UP -> {
                 if (currentPoints.isEmpty()) return false
                 addPoint(event, x, y)
-                val points = currentPoints.toList()
+                val points = ArrayList(currentPoints)
                 currentPoints.clear()
                 when (kind) {
                     Kind.ERASE -> listener.onErase(points)
@@ -167,11 +166,20 @@ class MotionPenInput(
     }
 
     private fun emitMove(listener: PenInputListener, withPrediction: Boolean) {
-        val points = currentPoints.toList()
         when (kind) {
-            Kind.ERASE -> listener.onErasing(points)
-            Kind.ALT -> listener.onAltDrawing(points)
-            Kind.DRAW -> listener.onDrawing(if (withPrediction) points + predictedPoints() else points)
+            Kind.ERASE -> listener.onErasing(currentPoints)
+            Kind.ALT -> listener.onAltDrawing(currentPoints)
+            Kind.DRAW -> {
+                val predicted = if (withPrediction) predictedPoints() else emptyList()
+                if (predicted.isEmpty()) {
+                    listener.onDrawing(currentPoints)
+                } else {
+                    val merged = ArrayList<InkPoint>(currentPoints.size + predicted.size)
+                    merged.addAll(currentPoints)
+                    merged.addAll(predicted)
+                    listener.onDrawing(merged)
+                }
+            }
         }
     }
 
@@ -180,13 +188,12 @@ class MotionPenInput(
         runCatching { (predictor as? MotionPredictor)?.record(event) }
     }
 
-    /** 系统预测的后续几个点，只用于预览，不写入最终笔画。 */
     private fun predictedPoints(): List<InkPoint> {
         if (Build.VERSION.SDK_INT < 34 || !predictionEnabled || fingerStroke) return emptyList()
         val p = predictor as? MotionPredictor ?: return emptyList()
         val predicted = runCatching { p.predict(System.nanoTime()) }.getOrNull() ?: return emptyList()
         val last = currentPoints.lastOrNull() ?: return emptyList()
-        val out = ArrayList<InkPoint>()
+        val out = ArrayList<InkPoint>(predicted.historySize + 1)
         for (h in 0 until predicted.historySize) {
             out += InkPoint(predicted.getHistoricalX(h), predicted.getHistoricalY(h), last.pressure, last.t, last.tilt)
         }
@@ -207,7 +214,14 @@ class MotionPenInput(
         )
     }
 
-    private fun normalize(p: Float): Float = p.coerceIn(0f, 1f).let { if (it == 0f) 0.5f else it }
+    private fun normalize(p: Float): Float {
+        val clamped = p.coerceIn(0f, 1f)
+        return if (clamped == 0f || clamped == 1f) {
+            if (clamped == 0f) 0.5f else 1f
+        } else {
+            clamped.pow(0.85f).coerceIn(0.05f, 1f)
+        }
+    }
 
     override fun setEnabled(enabled: Boolean) {
         isEnabled = enabled
@@ -238,7 +252,6 @@ class MotionPenInput(
     }
 
     companion object {
-        /** 接触长轴超过这个尺寸（dp）视为手掌。 */
-        private const val PALM_DP = 28f
+        private const val PALM_DP = 24f
     }
 }

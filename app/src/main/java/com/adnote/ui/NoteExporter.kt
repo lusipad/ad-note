@@ -11,14 +11,14 @@ import com.adnote.model.Note
 import com.adnote.pdf.PdfPageRenderer
 import java.io.File
 
-/** 导出 PDF（整本，含 PDF 原文底图）或 PNG（单页），并调起系统分享。 */
+/** 导出彩色 PDF（整本，含 PDF 原文底图）或 PNG（单页），并调起系统分享。 */
 object NoteExporter {
 
     fun exportDir(activity: Activity): File = File(activity.cacheDir, "exports").apply { mkdirs() }
 
     fun exportPdf(note: Note, assets: BitmapAssets, pdf: PdfPageRenderer?, out: File) {
         val doc = PdfDocument()
-        val renderer = PageRenderer(assets)
+        val renderer = PageRenderer(assets, forExport = true)
         try {
             note.pages.forEachIndexed { index, page ->
                 val info = PdfDocument.PageInfo.Builder(page.width, page.height, index + 1).create()
@@ -39,7 +39,7 @@ object NoteExporter {
         val page = note.pages[index]
         val bmp = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
         val bg = pdf?.renderThumbnail(index, page.width, page.height)
-        PageRenderer(assets).drawPage(Canvas(bmp), page, bg)
+        PageRenderer(assets, forExport = true).drawPage(Canvas(bmp), page, bg)
         bg?.recycle()
         out.parentFile?.mkdirs()
         out.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }

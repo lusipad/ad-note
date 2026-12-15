@@ -6,92 +6,253 @@
     android:background="@color/bg_page"
     android:paddingHorizontal="16dp"
     android:paddingTop="12dp"
-    android:paddingBottom="8dp">
+    android:paddingBottom="10dp">
 
-    <!-- 顶栏品牌与主操作区 -->
+    <!-- 第 1 行：Editorial 品牌标识 + 1-Tap 速记 + 新建/导入 + 轻量无框工具图标 -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="44dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:layout_marginBottom="10dp">
 
-        <!-- 标题与版本品牌 + 实时统计副标题 -->
-        <LinearLayout
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="AdNote"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:letterSpacing="-0.02"
+            android:textColor="@color/text_primary" />
+
+        <TextView
+            android:id="@+id/tvWorkspaceStats"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:orientation="vertical">
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="8dp"
+            android:text="共 0 篇"
+            android:textSize="12sp"
+            android:textColor="@color/text_tertiary"
+            android:singleLine="true"
+            android:ellipsize="end" />
+
+        <!-- 一键速记主操作（直接以默认横线纸新建并进入书写） -->
+        <LinearLayout
+            android:id="@+id/btnQuickNote"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:orientation="horizontal"
+            android:gravity="center"
+            android:background="@drawable/bg_button_primary"
+            android:paddingHorizontal="12dp"
+            android:layout_marginEnd="6dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="一键速记">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:src="@drawable/ic_bolt"
+                android:tint="@color/white"
+                android:layout_marginEnd="4dp"
+                android:importantForAccessibility="no" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="AdNote Pro"
-                android:textSize="22sp"
+                android:text="速记"
+                android:textSize="13sp"
                 android:textStyle="bold"
-                android:textColor="@color/text_primary"
-                android:letterSpacing="0.02" />
-
-            <TextView
-                android:id="@+id/tvWorkspaceStats"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="墨水屏手写 · Obsidian 互联"
-                android:textSize="11sp"
-                android:textColor="@color/text_tertiary" />
+                android:textColor="@color/white" />
         </LinearLayout>
 
-        <!-- 快捷操作按钮组 -->
         <Button
             android:id="@+id/btnNewNote"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:text="新建"
-            android:textSize="12sp"
-            android:textColor="@color/white"
-            android:background="@drawable/bg_button_primary"
-            android:drawableStart="@drawable/ic_add"
-            android:drawablePadding="2dp"
-            android:paddingHorizontal="10dp"
+            android:layout_height="38dp"
+            android:text="＋ 新建"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:textColor="@color/text_primary"
+            android:background="@drawable/bg_button_secondary"
+            android:paddingHorizontal="12dp"
+            android:minWidth="0dp"
             android:stateListAnimator="@null"
             android:layout_marginEnd="6dp" />
 
         <Button
             android:id="@+id/btnImportPdf"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:text="PDF"
-            android:textSize="12sp"
+            android:layout_height="38dp"
+            android:text="导入 PDF"
+            android:textSize="13sp"
+            android:textStyle="bold"
             android:textColor="@color/text_primary"
             android:background="@drawable/bg_button_secondary"
-            android:drawableStart="@drawable/ic_picture_as_pdf"
-            android:drawablePadding="2dp"
-            android:paddingHorizontal="8dp"
+            android:paddingHorizontal="11dp"
+            android:minWidth="0dp"
+            android:stateListAnimator="@null"
+            android:layout_marginEnd="4dp" />
+
+        <ImageButton
+            android:id="@+id/btnSync"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:padding="8dp"
+            android:scaleType="fitCenter"
+            android:background="@drawable/bg_tool_idle"
+            android:src="@drawable/ic_sync"
+            android:contentDescription="WebDAV 同步"
+            android:layout_marginEnd="2dp" />
+
+        <ImageButton
+            android:id="@+id/btnRefresh"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:padding="8dp"
+            android:scaleType="fitCenter"
+            android:background="@drawable/bg_tool_idle"
+            android:src="@drawable/ic_refresh_full"
+            android:contentDescription="全刷消残影"
+            android:layout_marginEnd="2dp" />
+
+        <ImageButton
+            android:id="@+id/btnSettings"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:padding="8dp"
+            android:scaleType="fitCenter"
+            android:background="@drawable/bg_tool_idle"
+            android:src="@drawable/ic_settings"
+            android:contentDescription="设置" />
+    </LinearLayout>
+
+    <!-- 第 2 行：紧凑搜索 + 视图/排序/批量控制合一（零 Emoji，高对比清晰对齐） -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginBottom="8dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/bg_search_box"
+            android:paddingHorizontal="10dp"
+            android:layout_marginEnd="8dp">
+
+            <ImageView
+                android:layout_width="17dp"
+                android:layout_height="17dp"
+                android:src="@drawable/ic_search"
+                android:contentDescription="搜索" />
+
+            <EditText
+                android:id="@+id/etSearch"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@null"
+                android:hint="@string/search_hint"
+                android:textSize="13sp"
+                android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_tertiary"
+                android:imeOptions="actionSearch"
+                android:singleLine="true"
+                android:paddingStart="8dp"
+                android:paddingEnd="4dp" />
+
+            <ImageView
+                android:id="@+id/btnClearSearch"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:src="@drawable/ic_clear"
+                android:padding="5dp"
+                android:background="@drawable/bg_tool_idle"
+                android:visibility="gone"
+                android:contentDescription="清除搜索" />
+        </LinearLayout>
+
+        <!-- 分组模式分段器（书架 / 目录 / 标签） -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:orientation="horizontal"
+            android:background="@drawable/bg_view_mode_bar"
+            android:padding="2dp"
+            android:layout_marginEnd="6dp">
+
+            <Button
+                android:id="@+id/btnViewAll"
+                android:layout_width="52dp"
+                android:layout_height="match_parent"
+                android:text="书架"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                android:stateListAnimator="@null"
+                android:background="@drawable/bg_chip_selected"
+                android:textColor="@color/white" />
+
+            <Button
+                android:id="@+id/btnViewFolders"
+                android:layout_width="52dp"
+                android:layout_height="match_parent"
+                android:text="目录"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                android:stateListAnimator="@null"
+                android:background="@android:color/transparent"
+                android:textColor="@color/text_primary" />
+
+            <Button
+                android:id="@+id/btnViewTags"
+                android:layout_width="52dp"
+                android:layout_height="match_parent"
+                android:text="标签"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:minWidth="0dp"
+                android:padding="0dp"
+                android:stateListAnimator="@null"
+                android:background="@android:color/transparent"
+                android:textColor="@color/text_primary" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnLayoutMode"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:text="列表"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:textColor="@color/text_primary"
+            android:background="@drawable/bg_button_secondary"
+            android:paddingHorizontal="10dp"
+            android:minWidth="0dp"
             android:stateListAnimator="@null"
             android:layout_marginEnd="6dp" />
 
         <Button
             android:id="@+id/btnSort"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:text="排序 ▾"
+            android:layout_height="match_parent"
+            android:text="排序"
             android:textSize="12sp"
+            android:textStyle="bold"
             android:textColor="@color/text_primary"
             android:background="@drawable/bg_button_secondary"
-            android:paddingHorizontal="8dp"
-            android:minWidth="0dp"
-            android:stateListAnimator="@null"
-            android:layout_marginEnd="6dp" />
-
-        <Button
-            android:id="@+id/btnLayoutMode"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:text="网格"
-            android:textSize="12sp"
-            android:textColor="@color/text_primary"
-            android:background="@drawable/bg_button_secondary"
-            android:paddingHorizontal="8dp"
+            android:paddingHorizontal="10dp"
             android:minWidth="0dp"
             android:stateListAnimator="@null"
             android:layout_marginEnd="6dp" />
@@ -99,47 +260,18 @@
         <Button
             android:id="@+id/btnBatchMode"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
+            android:layout_height="match_parent"
             android:text="多选"
             android:textSize="12sp"
+            android:textStyle="bold"
             android:textColor="@color/text_primary"
             android:background="@drawable/bg_button_secondary"
-            android:paddingHorizontal="8dp"
+            android:paddingHorizontal="10dp"
             android:minWidth="0dp"
-            android:stateListAnimator="@null"
-            android:layout_marginEnd="6dp" />
-
-        <Button
-            android:id="@+id/btnSync"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:background="@drawable/bg_button_secondary"
-            android:drawableStart="@drawable/ic_sync"
-            android:padding="8dp"
-            android:stateListAnimator="@null"
-            android:layout_marginEnd="6dp" />
-
-        <Button
-            android:id="@+id/btnRefresh"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:background="@drawable/bg_button_secondary"
-            android:drawableStart="@drawable/ic_refresh_full"
-            android:padding="8dp"
-            android:stateListAnimator="@null"
-            android:layout_marginEnd="6dp" />
-
-        <Button
-            android:id="@+id/btnSettings"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:background="@drawable/bg_button_secondary"
-            android:drawableStart="@drawable/ic_settings"
-            android:padding="8dp"
             android:stateListAnimator="@null" />
     </LinearLayout>
 
-    <!-- 批量管理操作栏（多选模式下展示） -->
+    <!-- 批量管理操作栏（仅多选时展示） -->
     <HorizontalScrollView
         android:id="@+id/layoutBatchBar"
         android:layout_width="match_parent"
@@ -147,12 +279,12 @@
         android:scrollbars="none"
         android:overScrollMode="never"
         android:background="@drawable/bg_selection_bar"
-        android:layout_marginBottom="10dp"
+        android:layout_marginBottom="8dp"
         android:visibility="gone">
 
         <LinearLayout
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
+            android:layout_height="42dp"
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:paddingHorizontal="8dp">
@@ -168,108 +300,22 @@
                 android:paddingHorizontal="8dp" />
 
             <Button android:id="@+id/btnBatchSelectAll" style="@style/SelectionAction" android:text="全选" />
-            <Button android:id="@+id/btnBatchMoveFolder" style="@style/SelectionAction" android:text="移动文件夹" />
-            <Button android:id="@+id/btnBatchAddTags" style="@style/SelectionAction" android:text="批量标签" />
-            <Button android:id="@+id/btnBatchStar" style="@style/SelectionAction" android:text="加星标" />
+            <Button android:id="@+id/btnBatchMoveFolder" style="@style/SelectionAction" android:text="移动目录" />
+            <Button android:id="@+id/btnBatchAddTags" style="@style/SelectionAction" android:text="追加标签" />
+            <Button android:id="@+id/btnBatchStar" style="@style/SelectionAction" android:text="设为星标" />
             <Button android:id="@+id/btnBatchTrash" style="@style/SelectionAction" android:text="移入回收站" />
-            <Button android:id="@+id/btnBatchExit" style="@style/SelectionAction" android:text="退出多选" />
+            <Button android:id="@+id/btnBatchExit" style="@style/SelectionAction" android:text="退出" />
         </LinearLayout>
     </HorizontalScrollView>
 
-    <!-- 搜索输入栏 -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="40dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="@drawable/bg_search_box"
-        android:paddingHorizontal="10dp"
-        android:layout_marginBottom="10dp">
-
-        <ImageView
-            android:layout_width="18dp"
-            android:layout_height="18dp"
-            android:src="@drawable/ic_search"
-            android:contentDescription="搜索" />
-
-        <EditText
-            android:id="@+id/etSearch"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="@null"
-            android:hint="@string/search_hint"
-            android:textSize="13sp"
-            android:textColor="@color/text_primary"
-            android:textColorHint="@color/text_tertiary"
-            android:imeOptions="actionSearch"
-            android:singleLine="true"
-            android:paddingStart="8dp"
-            android:paddingEnd="4dp" />
-
-        <ImageView
-            android:id="@+id/btnClearSearch"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:src="@drawable/ic_clear"
-            android:padding="4dp"
-            android:background="@drawable/bg_border_button"
-            android:visibility="gone"
-            android:contentDescription="清除搜索" />
-    </LinearLayout>
-
-    <!-- 视图切换分段选择器 -->
-    <LinearLayout
-        android:id="@+id/layoutViewModes"
-        android:layout_width="match_parent"
-        android:layout_height="36dp"
-        android:orientation="horizontal"
-        android:background="@drawable/bg_view_mode_bar"
-        android:padding="2dp"
-        android:layout_marginBottom="8dp">
-
-        <Button
-            android:id="@+id/btnViewAll"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:text="📑 全部书架"
-            android:textSize="12sp"
-            android:stateListAnimator="@null"
-            android:background="@drawable/bg_chip_selected"
-            android:textColor="@color/white" />
-
-        <Button
-            android:id="@+id/btnViewFolders"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:text="📁 目录层级"
-            android:textSize="12sp"
-            android:stateListAnimator="@null"
-            android:background="@android:color/transparent"
-            android:textColor="@color/text_primary" />
-
-        <Button
-            android:id="@+id/btnViewTags"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:text="🏷️ 标签聚合"
-            android:textSize="12sp"
-            android:stateListAnimator="@null"
-            android:background="@android:color/transparent"
-            android:textColor="@color/text_primary" />
-    </LinearLayout>
-
-    <!-- 文件夹与标签水平过滤胶囊栏 -->
+    <!-- 快捷分类筛选条 -->
     <HorizontalScrollView
         android:id="@+id/scrollFilters"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:scrollbars="none"
         android:overScrollMode="never"
-        android:layout_marginBottom="10dp">
+        android:layout_marginBottom="8dp">
 
         <LinearLayout
             android:id="@+id/layoutFilters"
@@ -278,7 +324,71 @@
             android:orientation="horizontal" />
     </HorizontalScrollView>
 
-    <!-- 列表容器与优雅空状态 -->
+    <!-- OneNote / GoodNotes 风格「继续上次书写」快捷条（空书架/搜索/多选时自动隐藏） -->
+    <LinearLayout
+        android:id="@+id/layoutResumeBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/bg_resume_banner"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="9dp"
+        android:layout_marginBottom="8dp"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="继续书写"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:textColor="@color/white"
+            android:background="@drawable/bg_badge_pdf"
+            android:layout_marginEnd="10dp" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvResumeTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="最近编辑的笔记"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:textColor="@color/text_primary"
+                android:singleLine="true"
+                android:ellipsize="end" />
+
+            <TextView
+                android:id="@+id/tvResumeMeta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="收件箱 · 第 1/1 页 · 刚刚"
+                android:textSize="12sp"
+                android:textColor="@color/text_tertiary"
+                android:singleLine="true"
+                android:ellipsize="end" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:text="打开 ▶"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:textColor="@color/text_primary" />
+    </LinearLayout>
+
+    <!-- 书架主列表区 -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -292,9 +402,8 @@
             android:overScrollMode="never"
             android:clipToPadding="false"
             android:paddingTop="2dp"
-            android:paddingBottom="8dp" />
+            android:paddingBottom="4dp" />
 
-        <!-- 居中精美空状态 -->
         <LinearLayout
             android:id="@+id/layoutEmpty"
             android:layout_width="wrap_content"
@@ -302,19 +411,20 @@
             android:layout_gravity="center"
             android:gravity="center"
             android:orientation="vertical"
+            android:paddingHorizontal="24dp"
             android:visibility="gone">
 
             <ImageView
-                android:layout_width="72dp"
-                android:layout_height="72dp"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
                 android:src="@drawable/ic_empty_notebook"
                 android:contentDescription="暂无笔记" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="开启你的第一篇笔记"
-                android:textSize="16sp"
+                android:text="开启你的第一本手写笔记"
+                android:textSize="17sp"
                 android:textStyle="bold"
                 android:textColor="@color/text_primary"
                 android:layout_marginTop="14dp" />
@@ -322,28 +432,61 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="点击上方「+ 新建」或「PDF」开始书写\n手写内容将自动同步到云端 Obsidian"
+                android:text="一笔速记或自选纸纹模板开始书写\n自动以矢量 SVG 与 Markdown 同步至云端 Obsidian"
                 android:textSize="13sp"
                 android:textColor="@color/text_secondary"
                 android:gravity="center"
                 android:lineSpacingExtra="3dp"
                 android:layout_marginTop="6dp" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:layout_marginTop="18dp">
+
+                <Button
+                    android:id="@+id/btnEmptyQuickNote"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:text="立即速记"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/white"
+                    android:background="@drawable/bg_button_primary"
+                    android:paddingHorizontal="18dp"
+                    android:stateListAnimator="@null"
+                    android:layout_marginEnd="10dp" />
+
+                <Button
+                    android:id="@+id/btnEmptyNewNote"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:text="选择模板新建"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/text_primary"
+                    android:background="@drawable/bg_button_secondary"
+                    android:paddingHorizontal="16dp"
+                    android:stateListAnimator="@null" />
+            </LinearLayout>
         </LinearLayout>
     </FrameLayout>
 
-    <!-- 墨水屏书架离散翻页底栏（零惯性残影 · 支持音量键翻页） -->
+    <!-- 底部墨水屏零惯性离散翻页器（支持实体翻页键与音量键） -->
     <LinearLayout
         android:id="@+id/layoutBookshelfPager"
         android:layout_width="match_parent"
-        android:layout_height="38dp"
+        android:layout_height="40dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:paddingTop="4dp">
 
         <Button
             android:id="@+id/btnBookshelfPrev"
-            android:layout_width="96dp"
-            android:layout_height="32dp"
+            android:layout_width="104dp"
+            android:layout_height="36dp"
             android:text="◀ 上一页"
             android:textSize="12sp"
             android:textStyle="bold"
@@ -364,8 +507,8 @@
 
         <Button
             android:id="@+id/btnBookshelfNext"
-            android:layout_width="96dp"
-            android:layout_height="32dp"
+            android:layout_width="104dp"
+            android:layout_height="36dp"
             android:text="下一页 ▶"
             android:textSize="12sp"
             android:textStyle="bold"

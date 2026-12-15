@@ -1,6 +1,7 @@
 package com.adnote.ui
 
 import android.os.Bundle
+import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -25,7 +26,7 @@ import kotlinx.coroutines.withContext
 
 class SettingsActivity : AppCompatActivity() {
 
-    private lateinit var btnBack: Button
+    private lateinit var btnBack: View
     private lateinit var etServerUrl: EditText
     private lateinit var etUsername: EditText
     private lateinit var etPassword: EditText

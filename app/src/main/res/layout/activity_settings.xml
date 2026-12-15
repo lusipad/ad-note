@@ -5,25 +5,24 @@
     android:background="@color/bg_page"
     android:orientation="vertical">
 
-    <!-- 顶栏标题与返回 -->
+    <!-- 顶栏标题与无框返回按钮（Editorial Stationery 2.0） -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="52dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="16dp"
-        android:paddingBottom="12dp">
+        android:paddingHorizontal="12dp">
 
-        <Button
+        <ImageButton
             android:id="@+id/btnBack"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:background="@drawable/bg_button_secondary"
-            android:drawableStart="@drawable/ic_arrow_back"
-            android:padding="8dp"
-            android:stateListAnimator="@null"
-            android:layout_marginEnd="12dp" />
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:padding="9dp"
+            android:scaleType="fitCenter"
+            android:background="@drawable/bg_tool_idle"
+            android:src="@drawable/ic_arrow_back"
+            android:contentDescription="返回"
+            android:layout_marginEnd="8dp" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -31,381 +30,444 @@
             android:text="@string/settings_title"
             android:textSize="20sp"
             android:textStyle="bold"
+            android:letterSpacing="-0.01"
             android:textColor="@color/text_primary" />
     </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/border_subtle" />
 
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:overScrollMode="never"
         android:paddingHorizontal="16dp"
-        android:clipToPadding="false"
-        android:paddingBottom="24dp">
+        android:paddingTop="14dp"
+        android:paddingBottom="24dp"
+        android:clipToPadding="false">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-        <!-- 卡片 1：WebDAV 云端同步 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:background="@drawable/bg_card_settings"
-            android:layout_marginBottom="16dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/settings_webdav_header"
-                android:textSize="16sp"
-                android:textStyle="bold"
-                android:textColor="@color/text_primary" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="配置坚果云、NAS 等 WebDAV，自动双向同步为 Obsidian 兼容库"
-                android:textSize="12sp"
-                android:textColor="@color/text_tertiary"
-                android:layout_marginTop="2dp"
-                android:layout_marginBottom="14dp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/settings_server_url"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:textColor="@color/text_secondary" />
-
-            <EditText
-                android:id="@+id/etServerUrl"
-                android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:background="@drawable/bg_edit_text"
-                android:hint="@string/settings_server_url_hint"
-                android:textSize="13sp"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_tertiary"
-                android:singleLine="true"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="10dp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/settings_username"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:textColor="@color/text_secondary" />
-
-            <EditText
-                android:id="@+id/etUsername"
-                android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:background="@drawable/bg_edit_text"
-                android:textSize="13sp"
-                android:textColor="@color/text_primary"
-                android:singleLine="true"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="10dp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/settings_password"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:textColor="@color/text_secondary" />
-
-            <EditText
-                android:id="@+id/etPassword"
-                android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:background="@drawable/bg_edit_text"
-                android:inputType="textPassword"
-                android:textSize="13sp"
-                android:textColor="@color/text_primary"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="10dp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/settings_remote_dir"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:textColor="@color/text_secondary" />
-
-            <EditText
-                android:id="@+id/etRemoteDir"
-                android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:background="@drawable/bg_edit_text"
-                android:text="AdNote"
-                android:textSize="13sp"
-                android:textColor="@color/text_primary"
-                android:singleLine="true"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="14dp" />
-
+            <!-- 卡片 1：WebDAV 云端同步 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal">
+                android:orientation="vertical"
+                android:background="@drawable/bg_card_settings"
+                android:layout_marginBottom="16dp">
 
-                <Button
-                    android:id="@+id/btnTestConnection"
-                    android:layout_width="0dp"
-                    android:layout_height="38dp"
-                    android:layout_weight="1"
-                    android:text="@string/settings_test_connection"
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_webdav_header"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/text_primary" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="配置坚果云、NAS 等 WebDAV，自动双向同步为 Obsidian 兼容库"
+                    android:textSize="12sp"
+                    android:textColor="@color/text_tertiary"
+                    android:layout_marginTop="3dp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/border_subtle"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginBottom="14dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_server_url"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/text_secondary" />
+
+                <EditText
+                    android:id="@+id/etServerUrl"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="@drawable/bg_edit_text"
+                    android:hint="@string/settings_server_url_hint"
                     android:textSize="13sp"
                     android:textColor="@color/text_primary"
-                    android:background="@drawable/bg_button_secondary"
-                    android:stateListAnimator="@null"
-                    android:layout_marginEnd="8dp" />
+                    android:textColorHint="@color/text_tertiary"
+                    android:singleLine="true"
+                    android:layout_marginTop="5dp"
+                    android:layout_marginBottom="12dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_username"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/text_secondary" />
+
+                <EditText
+                    android:id="@+id/etUsername"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="@drawable/bg_edit_text"
+                    android:textSize="13sp"
+                    android:textColor="@color/text_primary"
+                    android:singleLine="true"
+                    android:layout_marginTop="5dp"
+                    android:layout_marginBottom="12dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_password"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/text_secondary" />
+
+                <EditText
+                    android:id="@+id/etPassword"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="@drawable/bg_edit_text"
+                    android:inputType="textPassword"
+                    android:textSize="13sp"
+                    android:textColor="@color/text_primary"
+                    android:layout_marginTop="5dp"
+                    android:layout_marginBottom="12dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_remote_dir"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/text_secondary" />
+
+                <EditText
+                    android:id="@+id/etRemoteDir"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="@drawable/bg_edit_text"
+                    android:text="AdNote"
+                    android:textSize="13sp"
+                    android:textColor="@color/text_primary"
+                    android:singleLine="true"
+                    android:layout_marginTop="5dp"
+                    android:layout_marginBottom="16dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnTestConnection"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:text="@string/settings_test_connection"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary"
+                        android:background="@drawable/bg_button_secondary"
+                        android:stateListAnimator="@null"
+                        android:layout_marginEnd="8dp" />
+
+                    <Button
+                        android:id="@+id/btnSaveSettings"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:text="@string/settings_save"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/white"
+                        android:background="@drawable/bg_button_primary"
+                        android:stateListAnimator="@null" />
+                </LinearLayout>
 
                 <Button
-                    android:id="@+id/btnSaveSettings"
-                    android:layout_width="0dp"
+                    android:id="@+id/btnRestoreFromCloud"
+                    android:layout_width="match_parent"
                     android:layout_height="38dp"
-                    android:layout_weight="1"
-                    android:text="@string/settings_save"
+                    android:layout_marginTop="10dp"
+                    android:text="@string/settings_restore_from_cloud"
                     android:textSize="13sp"
-                    android:textColor="@color/white"
-                    android:background="@drawable/bg_button_primary"
+                    android:textStyle="bold"
+                    android:textColor="@color/text_primary"
+                    android:background="@drawable/bg_button_secondary"
+                    android:stateListAnimator="@null" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/border_subtle"
+                    android:layout_marginTop="14dp"
+                    android:layout_marginBottom="10dp" />
+
+                <CheckBox
+                    android:id="@+id/cbAutoSync"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="离开编辑器后自动同步（有网络且有待同步笔记时）"
+                    android:textSize="13sp"
+                    android:textColor="@color/text_primary" />
+            </LinearLayout>
+
+            <!-- 卡片 2：设备与画笔适配 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/bg_card_settings"
+                android:layout_marginBottom="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_device_header"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/text_primary" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="智能识别墨水屏与高刷平板，调度最佳低延迟通道"
+                    android:textSize="12sp"
+                    android:textColor="@color/text_tertiary"
+                    android:layout_marginTop="3dp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/border_subtle"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginBottom="12dp" />
+
+                <TextView
+                    android:id="@+id/tvDeviceInfo"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="设备检测：检测中..."
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/text_primary"
+                    android:layout_marginBottom="4dp" />
+
+                <TextView
+                    android:id="@+id/tvPenStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="画笔通道：检测中..."
+                    android:textSize="12sp"
+                    android:textColor="@color/text_secondary"
+                    android:layout_marginBottom="12dp" />
+
+                <CheckBox
+                    android:id="@+id/cbStylusOnly"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="防误触模式（严格仅手写笔响应，手掌压屏不误画）"
+                    android:textSize="13sp"
+                    android:textColor="@color/text_primary"
+                    android:layout_marginBottom="6dp" />
+
+                <CheckBox
+                    android:id="@+id/cbPreferOnyx"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="优先使用文石硬件直绘低延迟通道"
+                    android:textSize="13sp"
+                    android:textColor="@color/text_primary"
+                    android:layout_marginBottom="6dp" />
+
+                <CheckBox
+                    android:id="@+id/cbVolumeKeyPaging"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="音量键 / 翻页键翻页"
+                    android:textSize="13sp"
+                    android:textColor="@color/text_primary"
+                    android:layout_marginBottom="6dp" />
+
+                <CheckBox
+                    android:id="@+id/cbFingerSwipePaging"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="手指左右滑动翻页（手指不书写时生效）"
+                    android:textSize="13sp"
+                    android:textColor="@color/text_primary"
+                    android:layout_marginBottom="6dp" />
+
+                <CheckBox
+                    android:id="@+id/cbMultiFingerUndo"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="双指点按撤销、三指点按重做（手掌易误触时建议关闭）"
+                    android:textSize="13sp"
+                    android:textColor="@color/text_primary"
+                    android:layout_marginBottom="6dp" />
+
+                <CheckBox
+                    android:id="@+id/cbScratchOut"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="在笔迹上来回涂抹即删除（划掉）"
+                    android:textSize="13sp"
+                    android:textColor="@color/text_primary"
+                    android:layout_marginBottom="6dp" />
+
+                <CheckBox
+                    android:id="@+id/cbShapeHold"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="画完停住半秒自动规整为直线、矩形、圆"
+                    android:textSize="13sp"
+                    android:textColor="@color/text_primary"
+                    android:layout_marginBottom="6dp" />
+
+                <CheckBox
+                    android:id="@+id/cbAutoRecognize"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="离开页面时后台识别手写（用于搜索与同步，需已下载模型）"
+                    android:textSize="13sp"
+                    android:textColor="@color/text_primary" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/border_subtle"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginBottom="14dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginBottom="8dp">
+
+                    <Button
+                        android:id="@+id/btnStylusButton"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary"
+                        android:background="@drawable/bg_button_secondary"
+                        android:paddingHorizontal="12dp"
+                        android:stateListAnimator="@null"
+                        android:layout_marginEnd="8dp" />
+
+                    <Button
+                        android:id="@+id/btnFullRefreshEvery"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary"
+                        android:background="@drawable/bg_button_secondary"
+                        android:paddingHorizontal="12dp"
+                        android:stateListAnimator="@null" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/btnFullRefreshTest"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:text="@string/settings_full_refresh_test"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/text_primary"
+                    android:background="@drawable/bg_button_secondary"
+                    android:paddingHorizontal="14dp"
                     android:stateListAnimator="@null" />
             </LinearLayout>
 
-            <Button
-                android:id="@+id/btnRestoreFromCloud"
-                android:layout_width="match_parent"
-                android:layout_height="36dp"
-                android:layout_marginTop="8dp"
-                android:text="@string/settings_restore_from_cloud"
-                android:textSize="12sp"
-                android:textColor="@color/text_primary"
-                android:background="@drawable/bg_button_secondary"
-                android:stateListAnimator="@null" />
-
-            <CheckBox
-                android:id="@+id/cbAutoSync"
+            <!-- 卡片 3：离线手写模型 -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="离开编辑器后自动同步（有网络且有待同步笔记时）"
-                android:textSize="13sp"
-                android:textColor="@color/text_primary" />
+                android:orientation="vertical"
+                android:background="@drawable/bg_card_settings"
+                android:layout_marginBottom="24dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_model_header"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/text_primary" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Google ML Kit 离线中文手写识别（zh-Hani-CN 模型）"
+                    android:textSize="12sp"
+                    android:textColor="@color/text_tertiary"
+                    android:layout_marginTop="3dp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/border_subtle"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginBottom="12dp" />
+
+                <TextView
+                    android:id="@+id/tvModelStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="模型状态：检测中..."
+                    android:textSize="13sp"
+                    android:textColor="@color/text_secondary"
+                    android:layout_marginBottom="14dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnRecognitionLanguage"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary"
+                        android:background="@drawable/bg_button_secondary"
+                        android:paddingHorizontal="12dp"
+                        android:stateListAnimator="@null"
+                        android:layout_marginEnd="8dp" />
+
+                    <Button
+                        android:id="@+id/btnDownloadModel"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        android:text="@string/settings_download_model"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary"
+                        android:background="@drawable/bg_button_secondary"
+                        android:paddingHorizontal="12dp"
+                        android:stateListAnimator="@null" />
+                </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
-
-        <!-- 卡片 2：设备与画笔适配 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:background="@drawable/bg_card_settings"
-            android:layout_marginBottom="16dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/settings_device_header"
-                android:textSize="16sp"
-                android:textStyle="bold"
-                android:textColor="@color/text_primary" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="智能识别墨水屏与高刷平板，调度最佳低延迟通道"
-                android:textSize="12sp"
-                android:textColor="@color/text_tertiary"
-                android:layout_marginTop="2dp"
-                android:layout_marginBottom="12dp" />
-
-            <TextView
-                android:id="@+id/tvDeviceInfo"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="设备检测：检测中..."
-                android:textSize="13sp"
-                android:textColor="@color/text_primary"
-                android:layout_marginBottom="6dp" />
-
-            <TextView
-                android:id="@+id/tvPenStatus"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="画笔通道：检测中..."
-                android:textSize="13sp"
-                android:textColor="@color/text_secondary"
-                android:layout_marginBottom="12dp" />
-
-            <CheckBox
-                android:id="@+id/cbStylusOnly"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="防误触模式（严格仅手写笔响应，手掌压屏不误画）"
-                android:textSize="13sp"
-                android:textColor="@color/text_primary"
-                android:layout_marginBottom="6dp" />
-
-            <CheckBox
-                android:id="@+id/cbPreferOnyx"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="优先使用文石硬件直绘低延迟通道"
-                android:textSize="13sp"
-                android:textColor="@color/text_primary"
-                android:layout_marginBottom="6dp" />
-
-            <CheckBox
-                android:id="@+id/cbVolumeKeyPaging"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="音量键 / 翻页键翻页"
-                android:textSize="13sp"
-                android:textColor="@color/text_primary"
-                android:layout_marginBottom="6dp" />
-
-            <CheckBox
-                android:id="@+id/cbFingerSwipePaging"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="手指左右滑动翻页（手指不书写时生效）"
-                android:textSize="13sp"
-                android:textColor="@color/text_primary"
-                android:layout_marginBottom="6dp" />
-
-            <CheckBox
-                android:id="@+id/cbMultiFingerUndo"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="双指点按撤销、三指点按重做（手掌易误触时建议关闭）"
-                android:textSize="13sp"
-                android:textColor="@color/text_primary"
-                android:layout_marginBottom="6dp" />
-
-            <CheckBox
-                android:id="@+id/cbScratchOut"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="在笔迹上来回涂抹即删除（划掉）"
-                android:textSize="13sp"
-                android:textColor="@color/text_primary"
-                android:layout_marginBottom="6dp" />
-
-            <CheckBox
-                android:id="@+id/cbShapeHold"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="画完停住半秒自动规整为直线、矩形、圆"
-                android:textSize="13sp"
-                android:textColor="@color/text_primary"
-                android:layout_marginBottom="6dp" />
-
-            <CheckBox
-                android:id="@+id/cbAutoRecognize"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="离开页面时后台识别手写（用于搜索与同步，需已下载模型）"
-                android:textSize="13sp"
-                android:textColor="@color/text_primary"
-                android:layout_marginBottom="6dp" />
-
-            <Button
-                android:id="@+id/btnStylusButton"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:textSize="12sp"
-                android:textColor="@color/text_primary"
-                android:background="@drawable/bg_button_secondary"
-                android:paddingHorizontal="14dp"
-                android:stateListAnimator="@null"
-                android:layout_marginBottom="8dp" />
-
-            <Button
-                android:id="@+id/btnFullRefreshEvery"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:textSize="12sp"
-                android:textColor="@color/text_primary"
-                android:background="@drawable/bg_button_secondary"
-                android:paddingHorizontal="14dp"
-                android:stateListAnimator="@null"
-                android:layout_marginBottom="8dp" />
-
-            <Button
-                android:id="@+id/btnFullRefreshTest"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:text="@string/settings_full_refresh_test"
-                android:textSize="12sp"
-                android:textColor="@color/text_primary"
-                android:background="@drawable/bg_button_secondary"
-                android:paddingHorizontal="14dp"
-                android:stateListAnimator="@null" />
-        </LinearLayout>
-
-        <!-- 卡片 3：离线手写模型 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:background="@drawable/bg_card_settings"
-            android:layout_marginBottom="24dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/settings_model_header"
-                android:textSize="16sp"
-                android:textStyle="bold"
-                android:textColor="@color/text_primary" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Google ML Kit 离线中文手写识别（zh-Hani-CN 模型）"
-                android:textSize="12sp"
-                android:textColor="@color/text_tertiary"
-                android:layout_marginTop="2dp"
-                android:layout_marginBottom="12dp" />
-
-            <TextView
-                android:id="@+id/tvModelStatus"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="模型状态：检测中..."
-                android:textSize="13sp"
-                android:textColor="@color/text_secondary"
-                android:layout_marginBottom="12dp" />
-
-            <Button
-                android:id="@+id/btnRecognitionLanguage"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:textSize="12sp"
-                android:textColor="@color/text_primary"
-                android:background="@drawable/bg_button_secondary"
-                android:paddingHorizontal="14dp"
-                android:stateListAnimator="@null"
-                android:layout_marginBottom="8dp" />
-
-            <Button
-                android:id="@+id/btnDownloadModel"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:text="@string/settings_download_model"
-                android:textSize="12sp"
-                android:textColor="@color/text_primary"
-                android:background="@drawable/bg_button_secondary"
-                android:paddingHorizontal="14dp"
-                android:stateListAnimator="@null" />
-        </LinearLayout>
-    </LinearLayout>
-</ScrollView>
+    </ScrollView>
 </LinearLayout>

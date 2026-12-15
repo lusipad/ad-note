@@ -9,11 +9,11 @@
     android:orientation="vertical"
     android:padding="20dp">
 
-    <!-- 笔迹实时预览 -->
+    <!-- 笔迹与笔锋实时预览 -->
     <com.adnote.ui.StrokePreviewView
         android:id="@+id/strokePreview"
         android:layout_width="match_parent"
-        android:layout_height="72dp"
+        android:layout_height="76dp"
         android:background="@drawable/bg_page_thumb"
         android:layout_marginBottom="16dp" />
 
@@ -21,10 +21,10 @@
         android:id="@+id/tvPenTypeLabel"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="笔型"
-        android:textSize="12sp"
+        android:text="笔尖类型"
+        android:textSize="13sp"
         android:textStyle="bold"
-        android:textColor="@color/text_secondary"
+        android:textColor="@color/text_primary"
         android:layout_marginBottom="8dp" />
 
     <HorizontalScrollView
@@ -42,63 +42,45 @@
     </HorizontalScrollView>
 
     <TextView
-        android:id="@+id/tvPenColorLabel"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="墨水颜色"
-        android:textSize="12sp"
+        android:text="笔尖粗细（点按即选 · 随压感自然变化）"
+        android:textSize="13sp"
         android:textStyle="bold"
-        android:textColor="@color/text_secondary"
-        android:layout_marginBottom="8dp" />
-
-    <FrameLayout
-        android:id="@+id/scrollPenColorChips"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="16dp">
-        <LinearLayout
-            android:id="@+id/layoutPenColorChips"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical" />
-    </FrameLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:layout_marginBottom="4dp">
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="笔尖粗细（随压感变化）"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:textColor="@color/text_secondary" />
-
-        <TextView
-            android:id="@+id/tvPenWidthValue"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textSize="12sp"
-            android:textColor="@color/text_primary" />
-    </LinearLayout>
-
-    <SeekBar
-        android:id="@+id/seekPenWidth"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:textColor="@color/text_primary"
         android:layout_marginBottom="8dp" />
 
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:scrollbars="none">
+        android:overScrollMode="never"
+        android:scrollbars="none"
+        android:layout_marginBottom="16dp">
         <LinearLayout
             android:id="@+id/layoutPenWidthChips"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <TextView
+        android:id="@+id/tvPenColorLabel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="墨水语义色（墨水屏端高对比显示 · 同步至 Obsidian 呈现真实色彩）"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:textColor="@color/text_primary"
+        android:layout_marginBottom="8dp" />
+
+    <HorizontalScrollView
+        android:id="@+id/scrollPenColorChips"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:overScrollMode="never"
+        android:scrollbars="none">
+        <LinearLayout
+            android:id="@+id/layoutPenColorChips"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:orientation="horizontal" />

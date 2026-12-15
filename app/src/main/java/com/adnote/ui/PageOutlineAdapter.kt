@@ -52,7 +52,7 @@ class PageOutlineAdapter(
 
             val bookmark = page.bookmark
             if (!bookmark.isNullOrBlank()) {
-                tvBookmark.text = "🔖 $bookmark"
+                tvBookmark.text = "§ $bookmark"
                 tvBookmark.setTextColor(ContextCompat.getColor(itemView.context, R.color.text_primary))
                 btnEditBookmark.text = "编辑"
             } else {

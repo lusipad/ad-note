@@ -1,13 +1,14 @@
 package com.adnote
 
+import com.adnote.ink.InkFilter
 import com.adnote.ink.Ruler
-import com.adnote.ink.Selection
-import com.adnote.ink.SelectionOps
 import com.adnote.ink.ShapeRecognizer
+import com.adnote.ink.StrokeGeometry
 import com.adnote.model.InkPoint
 import com.adnote.model.Note
 import com.adnote.model.Page
-import com.adnote.model.TapeMask
+import com.adnote.model.PenType
+import com.adnote.model.Stroke
 import com.adnote.model.Tool
 import com.adnote.model.ToolState
 import com.adnote.storage.NoteRepository
@@ -20,7 +21,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import kotlin.math.PI
 
 class SotaFeaturesTest {
 
@@ -46,15 +46,12 @@ class SotaFeaturesTest {
         )
         val all = listOf(n1, n2, n3)
 
-        // 星标筛选
         val starredOnly = NoteSummary.filter(all, "", onlyStarred = true)
         assertEquals(listOf("2"), starredOnly.map { it.id })
 
-        // 按最近修改排序：星标笔记 (n2) 始终置顶，随后按 updatedAt 倒序 (n3 -> n1)
         val byUpdated = NoteSummary.filter(all, "", sortOrder = NoteSortOrder.UPDATED_DESC)
         assertEquals(listOf("2", "3", "1"), byUpdated.map { it.id })
 
-        // 按页数排序：星标置顶 (n2: 10页)，随后按页数倒序 (n3: 5页 -> n1: 2页)
         val byPages = NoteSummary.filter(all, "", sortOrder = NoteSortOrder.PAGES_DESC)
         assertEquals(listOf("2", "3", "1"), byPages.map { it.id })
     }
@@ -65,12 +62,10 @@ class SotaFeaturesTest {
         val a = repo.create("笔记 A", "收件箱", 1404, 1872, now = 100L)
         val b = repo.create("笔记 B", "收件箱", 1404, 1872, now = 200L)
 
-        // 切换星标
         val toggled = repo.toggleStar(a.id)!!
         assertTrue(toggled.isStarred)
         assertFalse(repo.toggleStar(a.id)!!.isStarred)
 
-        // 批量移动文件夹与批量加标签
         assertEquals(2, repo.batchMoveToFolder(listOf(a.id, b.id), "项目/核心", now = 500L))
         assertEquals("项目/核心", repo.load(a.id)!!.folder)
         assertEquals("项目/核心", repo.load(b.id)!!.folder)
@@ -81,7 +76,6 @@ class SotaFeaturesTest {
 
     @Test
     fun recognizesSingleStrokeArrow() {
-        // 从 (0, 100) 画直线到 (200, 100)，随后折返画箭头翼到 (170, 80)
         val shaft = (0..20).map { i -> InkPoint(i * 10f, 100f, 0.6f) }
         val wing = (1..6).map { i -> InkPoint(200f - i * 5f, 100f - i * 3.5f, 0.6f) }
         val result = ShapeRecognizer.recognize(shaft + wing)
@@ -100,19 +94,66 @@ class SotaFeaturesTest {
     }
 
     @Test
-    fun studyTapeMaskSelectionAndRevealToggle() {
-        val tape = TapeMask(x = 100f, y = 200f, width = 240f, height = 36f, color = "#FACC15", revealed = false)
-        assertTrue(tape.contains(150f, 218f))
-        assertFalse(tape.contains(50f, 50f))
+    fun legacyLaserAndTapeToolJsonMigratesCleanlyToPen() {
+        val legacyTapeJson = """{"tool":"TAPE","penColor":"#DC2626","tapeColor":"#FACC15"}"""
+        val migratedTape = ToolState.fromJson(legacyTapeJson)
+        assertEquals(Tool.PEN, migratedTape.tool)
+        assertEquals("#DC2626", migratedTape.penColor)
 
-        val page = Page(width = 1404, height = 1872, tapes = listOf(tape))
-        val sel = Selection(tapes = setOf(tape.id))
-        val moved = SelectionOps.transform(page, sel, com.adnote.ink.Affine.translate(20f, 30f))
-        assertEquals(120f, moved.tapes.single().x, 0.01f)
-        assertEquals(230f, moved.tapes.single().y, 0.01f)
+        val legacyLaserJson = """{"tool":"LASER","penWidth":5.5,"laserColor":"#EF4444"}"""
+        val migratedLaser = ToolState.fromJson(legacyLaserJson)
+        assertEquals(Tool.PEN, migratedLaser.tool)
+        assertEquals(5.5f, migratedLaser.penWidth, 0.01f)
+    }
 
-        val tools = ToolState(tool = Tool.TAPE, tapeColor = "#4ADE80")
-        assertEquals("#4ADE80", tools.activeColor)
+    @Test
+    fun inkFilterPreservesEndpointsAndReducesDigitizerJitter() {
+        val noisy = listOf(
+            InkPoint(10f, 100f, 0.5f, t = 0L),
+            InkPoint(20f, 104f, 0.9f, t = 12L),
+            InkPoint(30f, 96f, 0.2f, t = 24L),
+            InkPoint(40f, 103f, 0.8f, t = 36L),
+            InkPoint(50f, 100f, 0.5f, t = 48L),
+        )
+        val smoothed = InkFilter.smooth(noisy)
+        assertEquals(10f, smoothed.first().x, 0.001f)
+        assertEquals(100f, smoothed.first().y, 0.001f)
+        assertEquals(50f, smoothed.last().x, 0.001f)
+        assertEquals(100f, smoothed.last().y, 0.001f)
+
+        // 中间点的横向振幅明显低于原始抖动 (±4px)
+        val midDeviations = smoothed.drop(1).dropLast(1).map { kotlin.math.abs(it.y - 100f) }
+        assertTrue(midDeviations.all { it < 3.5f })
+    }
+
+    @Test
+    fun strokeGeometryInsertsRoundBevelAtSharpCornerTurns() {
+        // 模拟汉字「横折」90° 急折角：(0,0) -> (60,0) -> (60,60)
+        val pts = listOf(
+            InkPoint(0f, 0f, 0.6f, t = 0L),
+            InkPoint(30f, 0f, 0.6f, t = 10L),
+            InkPoint(60f, 0f, 0.6f, t = 20L),
+            InkPoint(60f, 30f, 0.6f, t = 30L),
+            InkPoint(60f, 60f, 0.6f, t = 40L),
+        )
+        val stroke = Stroke(points = pts, width = 8f, pen = PenType.BALLPOINT)
+        val outline = StrokeGeometry.outline(stroke)
+        // 无折角时 5 个点产生 10 个轮廓点；90° 急折角外侧扇形过渡会额外增加 2 个圆润过渡点 (= 12)
+        assertEquals(12, outline.size)
+        assertTrue(outline.all { !it.x.isNaN() && !it.y.isNaN() })
+    }
+
+    @Test
+    fun fountainPenFlickStrokeTapersAtExit() {
+        // 模拟快速撇出收锋笔画
+        val pts = (0..10).map { i ->
+            InkPoint(x = i * 18f, y = 0f, pressure = 0.6f, t = i * 6L)
+        }
+        val stroke = Stroke(points = pts, width = 6f, pen = PenType.FOUNTAIN)
+        val outline = StrokeGeometry.outline(stroke)
+        val midHalf = outline[5].y
+        val endHalf = outline[10].y
+        assertTrue("钢笔快速收笔末端半宽 ($endHalf) 应显著小于中段 ($midHalf)", endHalf < midHalf * 0.7f)
     }
 
     @Test
@@ -132,17 +173,14 @@ class SotaFeaturesTest {
 
     @Test
     fun drawAndHoldSmartShapeRecognitionAndDynamicStretch() {
-        // 轻微倾斜的准水平线：首尾 (0, 100) -> (300, 103)
         val wobblyH = (0..30).map { i ->
             InkPoint(i * 10f, 100f + (if (i % 2 == 0) 1.5f else -1.5f) + i * 0.1f, 0.6f)
         }
         val recognized = ShapeRecognizer.recognize(wobblyH)
         assertNotNull(recognized)
         assertEquals(ShapeRecognizer.Kind.LINE, recognized!!.kind)
-        // 智能水平吸附：两端 y 坐标完全一致
         assertEquals(recognized.points.first().y, recognized.points.last().y, 0.001f)
 
-        // 动态拉伸：笔尖拖拽到 (450, 103) 时自动动态延长
         val stretched = ShapeRecognizer.stretch(recognized.kind, recognized.points, InkPoint(450f, 103f, 0.6f))
         assertEquals(0f, stretched.first().x, 0.01f)
         assertEquals(450f, stretched.last().x, 0.01f)

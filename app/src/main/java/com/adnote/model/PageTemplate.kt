@@ -40,14 +40,18 @@ enum class PageTemplate(
 
 object PaperPresets {
     val WHITE = PaperTone("#FFFFFF", "纯白", isDark = false)
-    val CREAM = PaperTone("#FBF8F1", "米黄", isDark = false)
+    val CREAM = PaperTone("#FBF8F1", "暖白", isDark = false)
     val KRAFT = PaperTone("#F0EAE1", "牛皮", isDark = false)
-    val MINT = PaperTone("#EEF5EC", "豆沙绿", isDark = false)
+    val MINT = PaperTone("#EEF5EC", "护眼绿", isDark = false)
     val SKY = PaperTone("#EEF3F9", "淡蓝", isDark = false)
+    // 保留旧常量仅用于旧 JSON 数据与单元测试向后兼容，不在墨水屏选择器中暴露暗黑纸张
     val DARK = PaperTone("#1E1E20", "暗黑", isDark = true)
     val BLACKBOARD = PaperTone("#1F3A30", "黑板", isDark = true)
 
     val ALL = listOf(WHITE, CREAM, KRAFT, MINT, SKY, DARK, BLACKBOARD)
+
+    /** 面向用户可选的清爽浅色纸张（墨水屏端一律原生纯白渲染，导出到电脑 Obsidian SVG 时保留暖白等纸感）。 */
+    val SELECTABLE = listOf(WHITE, CREAM, KRAFT)
 
     fun find(hex: String?): PaperTone {
         return ALL.firstOrNull { it.hex.equals(hex, ignoreCase = true) } ?: WHITE
@@ -62,39 +66,58 @@ data class PaperTone(
 
 object PenPresets {
     val BLACK = PenStyle("#000000", "墨黑")
-    val BLUE = PenStyle("#1E3A8A", "商务蓝")
+    val GREY = PenStyle("#4B5563", "炭灰")
     val RED = PenStyle("#DC2626", "批注红")
+    val BLUE = PenStyle("#1E3A8A", "商务蓝")
     val GREEN = PenStyle("#047857", "森林绿")
-    val GREY = PenStyle("#4B5563", "铅笔灰")
-    val PURPLE = PenStyle("#6D28D9", "葡萄紫")
-    val ORANGE = PenStyle("#EA580C", "活力橙")
-    val BROWN = PenStyle("#78350F", "咖啡棕")
-    val WHITE = PenStyle("#F9FAFB", "粉笔白")
+    val PURPLE = PenStyle("#6D28D9", "紫")
+    val ORANGE = PenStyle("#EA580C", "橙")
+    val BROWN = PenStyle("#78350F", "棕")
+    val WHITE = PenStyle("#F9FAFB", "白")
+
+    /** 墨水屏端精选的 5 种实用语义墨色（屏端高对比黑白灰显示，同步到 Obsidian SVG/导出 PDF 呈现对应彩色批注）。 */
+    val CORE_INKS = listOf(BLACK, GREY, RED, BLUE, GREEN)
 
     val ALL = listOf(BLACK, BLUE, RED, GREEN, GREY, PURPLE, ORANGE, BROWN, WHITE)
 
-    /** 荧光笔颜色（半透明叠加在文字上方）。 */
+    /** 荧光笔颜色（墨水屏端统一为正片叠底银灰高亮带，导出到 Obsidian SVG/PDF 呈现彩色荧光）。 */
     val HIGHLIGHTERS = listOf(
-        PenStyle("#FACC15", "柠檬黄"),
-        PenStyle("#4ADE80", "薄荷绿"),
-        PenStyle("#F472B6", "樱花粉"),
-        PenStyle("#60A5FA", "天空蓝"),
-        PenStyle("#FB923C", "橘橙"),
+        PenStyle("#FACC15", "荧光黄"),
+        PenStyle("#4ADE80", "荧光绿"),
+        PenStyle("#60A5FA", "荧光蓝"),
+        PenStyle("#F472B6", "荧光粉"),
     )
 
-    const val WIDTH_FINE = 2.0f
-    const val WIDTH_MEDIUM = 3.5f
-    const val WIDTH_BOLD = 6.0f
+    const val WIDTH_ULTRA_FINE = 1.6f
+    const val WIDTH_FINE = 2.4f
+    const val WIDTH_MEDIUM = 3.6f
+    const val WIDTH_BOLD = 5.5f
+    const val WIDTH_EXTRA_BOLD = 8.5f
 
     const val WIDTH_MIN = 1.0f
     const val WIDTH_MAX = 24.0f
 
     const val HIGHLIGHTER_WIDTH = 18f
 
+    /** 墨水屏零滑杆离散笔宽档位（点按即选，告别拖动滑杆闪屏）。 */
+    val DISCRETE_WIDTHS = listOf(
+        WidthOption(1.6f, "极细 1.6"),
+        WidthOption(2.4f, "细 2.4"),
+        WidthOption(3.6f, "中 3.6"),
+        WidthOption(5.5f, "粗 5.5"),
+        WidthOption(8.5f, "特粗 8.5"),
+    )
+
+    val HIGHLIGHTER_WIDTHS = listOf(
+        WidthOption(14f, "窄 14"),
+        WidthOption(20f, "中 20"),
+        WidthOption(28f, "宽 28"),
+    )
+
     val WIDTHS = listOf(
-        WidthOption(WIDTH_FINE, "细 (2.0)"),
-        WidthOption(WIDTH_MEDIUM, "中 (3.5)"),
-        WidthOption(WIDTH_BOLD, "粗 (6.0)")
+        WidthOption(2.0f, "细 (2.0)"),
+        WidthOption(3.5f, "中 (3.5)"),
+        WidthOption(6.0f, "粗 (6.0)")
     )
 }
 

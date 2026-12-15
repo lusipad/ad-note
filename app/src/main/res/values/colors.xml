@@ -13,7 +13,7 @@
     <color name="gray_mid">#52525B</color>
     <color name="gray_dark">#27272A</color>
 
-    <!-- 语义化色彩令牌：纯白底色 + 锐利深色描边 -->
+    <!-- 语义化色彩令牌：纯白纸面 + 分层描边视觉层级（Editorial Stationery 2.0） -->
     <color name="bg_page">#FFFFFF</color>
     <color name="bg_surface">#FFFFFF</color>
     <color name="bg_surface_subtle">#FFFFFF</color>
@@ -21,8 +21,10 @@
     <color name="bg_chip_selected">#09090B</color>
     <color name="bg_pressed">#D4D4D8</color>
 
-    <color name="border_hairline">#52525B</color>
-    <color name="border_card">#27272A</color>
+    <!-- 描边层次：subtle(次级分割) -> hairline(轻量边框) -> card(卡片) -> strong(激活/焦点) -->
+    <color name="border_subtle">#A1A1AA</color>
+    <color name="border_hairline">#71717A</color>
+    <color name="border_card">#3F3F46</color>
     <color name="border_strong">#09090B</color>
 
     <color name="text_primary">#09090B</color>

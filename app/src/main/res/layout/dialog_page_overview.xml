@@ -22,8 +22,9 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:text="🖼️ 缩略图视图"
+            android:text="缩略图网格"
             android:textSize="12sp"
+            android:textStyle="bold"
             android:stateListAnimator="@null"
             android:background="@drawable/bg_chip_selected"
             android:textColor="@color/white" />
@@ -33,8 +34,9 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:text="📑 目录大纲视图"
+            android:text="章节书签目录"
             android:textSize="12sp"
+            android:textStyle="bold"
             android:stateListAnimator="@null"
             android:background="@android:color/transparent"
             android:textColor="@color/text_primary" />

@@ -8,32 +8,44 @@ import android.graphics.DashPathEffect
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import com.adnote.ink.Affine
 import com.adnote.ink.Ruler
 import com.adnote.ink.Selection
 import com.adnote.ink.SelectionOps
+import com.adnote.ink.StrokeGeometry
 import com.adnote.model.InkPoint
 import com.adnote.model.Page
+import com.adnote.model.PenType
 import com.adnote.model.Stroke
 import com.adnote.model.Viewport
+import com.adnote.pen.DeviceDetector
+import com.adnote.pen.EinkRefresher
+import com.adnote.pen.ScreenCategory
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
- * 商业级 SOTA 手写画布。
+ * 墨水屏原生低延迟手写画布（2.0 脏矩形与笔手分离架构）。
  *
- * - 内容存储在页面坐标系，经 [Viewport] 映射到屏幕：页面按宽度铺满，可双指缩放、拖动平移；
- * - 当前视口下的整页渲染结果缓存在一张位图里，书写时只叠加正在写的一笔；
- * - 绘制橡皮/悬停光标、套索轨迹、带实时角度读数与 15° 磁吸的直尺、选区（含缩放/旋转手柄）；
- * - 支持激光教鞭轨迹自动消隐、记忆遮挡胶带预览、缩放全局小地图（Minimap）导航，以及音字同步回放高亮。
+ * 核心设计：
+ * 1. 纯白无噪点视口：画布四周外边距采用纯白 `#FFFFFF` + 锐利细黑纸张边界线，彻底消灭浅灰 Bayer 抖动底色；
+ * 2. 脏矩形增量渲染：[addStroke]、[updatePage]、[setTransientStroke] 全部精确计算视图坐标脏矩形 `Rect` 并只执行局部重绘；
+ * 3. 精准 180ms 笔手分离防误触：仅在笔尖实际接触屏幕期间及提笔后 180ms 内抑制手掌误触；
+ *    笔尖悬停绝不锁死手指，且修复旧版开启「仅手写笔模式」反而禁用单指翻页与双指撤销的反转缺陷。
  */
 class InkCanvasView @JvmOverloads constructor(
     context: Context,
@@ -42,37 +54,19 @@ class InkCanvasView @JvmOverloads constructor(
 ) : View(context, attrs, defStyleAttr) {
 
     interface Listener {
-        /** 选区被拖动/缩放/旋转，手指或笔已抬起。 */
         fun onSelectionTransformed(transform: Affine) {}
-
-        /** 在选区外点击，应取消选择。 */
         fun onSelectionDismissed() {}
-
-        /** 手指横滑翻页：+1 下一页，-1 上一页。 */
         fun onSwipe(direction: Int) {}
-
-        /** 手指单击（页面坐标），用于打开链接、切换记忆胶带遮挡或待办打勾。 */
         fun onTap(pageX: Float, pageY: Float) {}
-
-        /** 多指点按：2 = 撤销，3 = 重做。 */
         fun onMultiFingerTap(fingers: Int) {}
-
-        /** 缩放/平移结束后的新视口。 */
         fun onViewportChanged(viewport: Viewport) {}
-
-        /** 直尺被移动或旋转。 */
         fun onRulerMoved(ruler: Ruler) {}
     }
 
-    data class LaserTrail(
-        val points: List<InkPoint>,
-        val color: String,
-        val createdAtMs: Long,
-    )
-
     var listener: Listener? = null
-    var stylusOnly: Boolean = false
+    var stylusOnly: Boolean = true
 
+    private val isEink = DeviceDetector.detect().screenCategory == ScreenCategory.EINK
     private var page: Page? = null
     private var pdfBackground: Bitmap? = null
     private var renderer = PageRenderer(null)
@@ -87,10 +81,12 @@ class InkCanvasView @JvmOverloads constructor(
     private var gesturing = false
 
     private var transientStroke: Stroke? = null
+    private var prevTransientViewRect: Rect? = null
     private var lassoPoints: List<InkPoint> = emptyList()
     private var ruler: Ruler? = null
-    private val laserTrails = ArrayList<LaserTrail>()
-    private var playbackCutoffMs: Long? = null
+    private var spaceSplitY: Float? = null
+    private var spaceDeltaY: Float = 0f
+    private var prevSpaceViewRect: Rect? = null
 
     private var cursorX = 0f
     private var cursorY = 0f
@@ -101,7 +97,6 @@ class InkCanvasView @JvmOverloads constructor(
 
     private var selection: Selection = Selection.EMPTY
     private var selectionPage: Page? = null
-    private var previewPage: Page? = null
     private var previewTransform: Affine? = null
 
     private val density = resources.displayMetrics.density
@@ -109,6 +104,12 @@ class InkCanvasView @JvmOverloads constructor(
     private val cacheMatrix = Matrix()
     private val minimapRect = RectF()
 
+    private val pageFramePaint = Paint().apply {
+        style = Paint.Style.STROKE
+        color = Color.parseColor("#52525B")
+        strokeWidth = max(1f, density)
+        isAntiAlias = false
+    }
     private val overlayStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         color = Color.parseColor("#09090B")
@@ -117,7 +118,6 @@ class InkCanvasView @JvmOverloads constructor(
         style = Paint.Style.FILL
         color = Color.parseColor("#09090B")
     }
-    // 墨水屏零残影直尺：使用纯白不透明填充替代半透明灰，彻底消灭平移/旋转时的灰色泥泞拖尾
     private val rulerFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         color = Color.WHITE
@@ -127,19 +127,37 @@ class InkCanvasView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
         isFakeBoldText = true
     }
-    private val laserPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val minimapPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val overlayPath = Path()
+    private val spaceBandFillPaint = Paint().apply {
+        style = Paint.Style.FILL
+        color = 0x18090B09
+    }
+    private val spaceDashedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
+        color = Color.parseColor("#09090B")
+        strokeWidth = 1.5f * density
+        pathEffect = DashPathEffect(floatArrayOf(6f * density, 5f * density), 0f)
+    }
+    private val spaceHandlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = Color.parseColor("#09090B")
+        strokeWidth = 2.0f * density
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
-    private val minimapPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val overlayPath = Path()
-
-    /** 墨水屏防频闪：不做 40ms 逐帧 Alpha 渐变动画，抬笔静止 900ms 后一次性清除激光轨迹并触发局部灰阶刷新。 */
-    private val laserCleanupRunnable = Runnable {
-        laserTrails.clear()
-        doAfterNextDraw { com.adnote.pen.EinkRefresher.refreshCanvasPartial(this) }
+    private val spaceBadgeStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = Color.WHITE
+        strokeWidth = 1.5f * density
     }
+    private val spaceBadgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textAlign = Paint.Align.CENTER
+        isFakeBoldText = true
+        textSize = 12f * density
+    }
+    private val spaceBadgeRect = RectF()
 
     // region 公共接口
 
@@ -148,32 +166,15 @@ class InkCanvasView @JvmOverloads constructor(
         invalidateContent()
     }
 
-    /** 设置音字同步回放的时间戳截止点（毫秒）；null 表示退出回放高亮模式。 */
-    fun setPlaybackCutoff(cutoffMs: Long?) {
-        if (playbackCutoffMs == cutoffMs) return
-        playbackCutoffMs = cutoffMs
-        invalidateContent()
-    }
-
-    /** 添加一条自动消隐的激光教鞭轨迹。 */
-    fun addLaserTrail(points: List<InkPoint>, color: String = "#EF4444") {
-        if (points.isEmpty()) return
-        laserTrails.clear()
-        laserTrails += LaserTrail(points, color, android.os.SystemClock.uptimeMillis())
-        removeCallbacks(laserCleanupRunnable)
-        postDelayed(laserCleanupRunnable, LASER_HOLD_STATIC_MS)
-        invalidate()
-    }
-
-    /**
-     * 切换页面。[resetView] 为 true（翻页）时缩放复位；同一页内容更新请用 [updatePage]。
-     */
     fun setPage(page: Page, resetView: Boolean = true) {
         val old = this.page
         this.page = page
         transientStroke = null
+        prevTransientViewRect = null
         lassoPoints = emptyList()
-        laserTrails.clear()
+        spaceSplitY = null
+        spaceDeltaY = 0f
+        prevSpaceViewRect = null
         clearSelectionState()
         if (resetView || old == null || old.width != page.width || old.height != page.height) {
             viewport = Viewport(max(width, 1), max(height, 1), page.width, page.height).clamped()
@@ -184,26 +185,31 @@ class InkCanvasView @JvmOverloads constructor(
     fun getPage(): Page? = page
 
     /**
-     * 替换当前页内容（撤销、擦除、编辑文字等），保持缩放与选区。
+     * 替换当前页内容，返回受影响的视图局部脏矩形（若为全量刷新则返回 null）。
      */
-    fun updatePage(page: Page, dirty: FloatArray? = null) {
+    fun updatePage(page: Page, dirty: FloatArray? = null): Rect? {
         val old = this.page
         val c = cacheCanvas
         if (dirty != null && old != null && c != null && !cacheDirty && cacheViewport == viewport &&
-            old.width == page.width && old.height == page.height && selection.isEmpty && playbackCutoffMs == null
+            old.width == page.width && old.height == page.height && selection.isEmpty
         ) {
             this.page = page
-            val l = max(dirty[0], 0f); val t = max(dirty[1], 0f)
-            val r = min(dirty[2], page.width.toFloat()); val b = min(dirty[3], page.height.toFloat())
+            val l = max(dirty[0], 0f)
+            val t = max(dirty[1], 0f)
+            val r = min(dirty[2], page.width.toFloat())
+            val b = min(dirty[3], page.height.toFloat())
             if (l < r && t < b) {
                 c.save()
                 c.concat(matrixFor(viewport, pageMatrix))
                 c.clipRect(l, t, r, b)
                 renderer.drawPage(c, page, pdfBackground, hidden = selection, minLine = 1f / viewport.scale)
                 c.restore()
+                val viewDirty = pageBoundsToViewRect(floatArrayOf(l, t, r, b))
+                invalidateDirty(viewDirty)
+                return viewDirty
             }
             invalidate()
-            return
+            return null
         }
         this.page = page
         if (old != null && (old.width != page.width || old.height != page.height)) {
@@ -211,6 +217,7 @@ class InkCanvasView @JvmOverloads constructor(
         }
         if (!selection.isEmpty) refreshSelectionPage()
         invalidateContent()
+        return null
     }
 
     fun setStrokes(strokes: List<Stroke>) {
@@ -222,15 +229,22 @@ class InkCanvasView @JvmOverloads constructor(
         invalidateContent()
     }
 
-    /** 落笔：若新笔画在最上层图层且页面无遮挡胶带，增量画到缓存上，无需整页重绘。 */
-    fun addStroke(stroke: Stroke) {
+    /**
+     * 落笔写入缓存，返回该笔画对应的视图局部脏矩形（用于 EPD 局部重绘）。
+     */
+    fun addStroke(stroke: Stroke): Rect {
+        val prevTransient = prevTransientViewRect
         transientStroke = null
-        val p = page ?: return
+        prevTransientViewRect = null
+
+        val p = page ?: return Rect(0, 0, width, height)
         page = p.copy(strokes = p.strokes + stroke)
+
+        val strokeViewRect = pageBoundsToViewRect(StrokeGeometry.bounds(stroke))
         val c = cacheCanvas
         val topLayer = p.layers.lastOrNull { it.visible }?.id
-        if (!cacheDirty && c != null && cacheViewport == viewport && stroke.layer == topLayer &&
-            stroke.pen != com.adnote.model.PenType.HIGHLIGHTER && p.tapes.isEmpty() && playbackCutoffMs == null
+        if (!cacheDirty && c != null && cacheViewport == viewport &&
+            stroke.layer == topLayer && stroke.pen != PenType.HIGHLIGHTER
         ) {
             c.save()
             c.concat(matrixFor(viewport, pageMatrix))
@@ -238,38 +252,61 @@ class InkCanvasView @JvmOverloads constructor(
             renderer.drawStroke(c, stroke)
             c.restore()
         } else {
+            // 荧光笔需要垫在普通笔画下层，触发缓存重算但屏幕只刷新脏区
             cacheDirty = true
         }
-        invalidate()
+
+        val combined = if (prevTransient != null) {
+            Rect(strokeViewRect).apply { union(prevTransient) }
+        } else {
+            strokeViewRect
+        }
+        invalidateDirty(combined)
+        return combined
     }
 
     fun setTransientStroke(stroke: Stroke?) {
+        val prev = prevTransientViewRect
         transientStroke = stroke
-        invalidate()
+        val cur = stroke?.let { pageBoundsToViewRect(StrokeGeometry.bounds(it)) }
+        prevTransientViewRect = cur
+        val dirty = when {
+            prev != null && cur != null -> Rect(prev).apply { union(cur) }
+            cur != null -> cur
+            prev != null -> prev
+            else -> null
+        }
+        if (dirty != null) invalidateDirty(dirty) else invalidate()
     }
 
-    /** 橡皮光标（页面坐标与半径）。 */
     fun setEraserCursor(x: Float, y: Float, radius: Float) {
+        val prev = if (cursorRadius > 0f) circleViewRect(cursorX, cursorY, cursorRadius + 6f) else null
         cursorX = x; cursorY = y; cursorRadius = radius
-        invalidate()
+        val cur = circleViewRect(x, y, radius + 6f)
+        if (prev != null) cur.union(prev)
+        invalidateDirty(cur)
     }
 
     fun hideEraserCursor() {
         if (cursorRadius <= 0f) return
+        val prev = circleViewRect(cursorX, cursorY, cursorRadius + 6f)
         cursorRadius = 0f
-        invalidate()
+        invalidateDirty(prev)
     }
 
-    /** 笔尖悬停位置（页面坐标），radius 为笔宽或橡皮半径。 */
     fun setHover(x: Float, y: Float, radius: Float) {
+        val prev = if (hoverRadius > 0f) circleViewRect(hoverX, hoverY, hoverRadius + 6f) else null
         hoverX = x; hoverY = y; hoverRadius = max(radius, 3f / viewport.scale)
-        invalidate()
+        val cur = circleViewRect(x, y, hoverRadius + 6f)
+        if (prev != null) cur.union(prev)
+        invalidateDirty(cur)
     }
 
     fun clearHover() {
         if (hoverRadius <= 0f) return
+        val prev = circleViewRect(hoverX, hoverY, hoverRadius + 6f)
         hoverRadius = 0f
-        invalidate()
+        invalidateDirty(prev)
     }
 
     fun setLassoPath(points: List<InkPoint>) {
@@ -284,10 +321,34 @@ class InkCanvasView @JvmOverloads constructor(
 
     fun getRuler(): Ruler? = ruler
 
+    /**
+     * 设置或更新 OneNote 风格垂直插入/收缩空间引导覆盖层。
+     * 仅计算分割线、目标手柄线与中央胶囊覆盖的视图脏矩形并增量重绘，避免整画布闪屏。
+     */
+    fun setSpaceGuide(splitY: Float?, deltaY: Float = 0f) {
+        val clampedDelta = if (splitY != null) deltaY else 0f
+        if (spaceSplitY == splitY && (splitY == null || abs(spaceDeltaY - clampedDelta) < 0.5f)) {
+            return
+        }
+        val prev = prevSpaceViewRect
+        spaceSplitY = splitY
+        spaceDeltaY = clampedDelta
+        val cur = splitY?.let { spaceGuideViewRect(it, clampedDelta) }
+        prevSpaceViewRect = cur
+        val dirty = when {
+            prev != null && cur != null -> Rect(prev).apply { union(cur) }
+            cur != null -> cur
+            prev != null -> prev
+            else -> null
+        }
+        if (dirty != null) invalidateDirty(dirty)
+    }
+
+    fun clearSpaceGuide() = setSpaceGuide(null, 0f)
+
     fun setSelection(sel: Selection) {
         selection = sel
         previewTransform = null
-        previewPage = null
         refreshSelectionPage()
         invalidateContent()
     }
@@ -304,7 +365,6 @@ class InkCanvasView @JvmOverloads constructor(
         applyViewport(viewport.reset(), notify = true)
     }
 
-    /** 墨水屏分档瞬时缩放（100% / 125% / 150% / 200%），避免双指连续捏合产生多帧残影。 */
     fun setDiscreteZoom(targetZoom: Float) {
         val current = viewport.zoom
         if (abs(current - targetZoom) < 0.02f) return
@@ -315,19 +375,20 @@ class InkCanvasView @JvmOverloads constructor(
             viewport.zoomBy(factor, width / 2f, height / 2f)
         }
         applyViewport(next, notify = true)
-        doAfterNextDraw { com.adnote.pen.EinkRefresher.refreshCanvasPartial(this) }
+        doAfterNextDraw { EinkRefresher.refreshCanvasPartial(this) }
     }
 
-    /** 获取小地图在屏幕坐标系中的矩形区域（供文石 TouchHelper 加入排除区，使手写笔可直接点击小地图导航）。 */
-    fun getMinimapScreenRect(): android.graphics.Rect? {
+    /**
+     * 获取小地图在【当前画布视图局部坐标系】中的矩形区域（供文石 TouchHelper 排除区使用）。
+     * 修复旧版误加 getLocationOnScreen 导致坐标系偏移的缺陷。
+     */
+    fun getMinimapViewRect(): Rect? {
         if (!viewport.isZoomed || minimapRect.isEmpty) return null
-        val loc = IntArray(2)
-        getLocationOnScreen(loc)
-        return android.graphics.Rect(
-            loc[0] + minimapRect.left.toInt(),
-            loc[1] + minimapRect.top.toInt(),
-            loc[0] + minimapRect.right.toInt(),
-            loc[1] + minimapRect.bottom.toInt(),
+        return Rect(
+            minimapRect.left.toInt(),
+            minimapRect.top.toInt(),
+            ceil(minimapRect.right).toInt(),
+            ceil(minimapRect.bottom).toInt(),
         )
     }
 
@@ -338,32 +399,51 @@ class InkCanvasView @JvmOverloads constructor(
         invalidate()
     }
 
-    /** 视图坐标 → 页面坐标。 */
     fun toPage(points: List<InkPoint>): List<InkPoint> {
         val vp = viewport
         return points.map { it.copy(x = vp.toPageX(it.x), y = vp.toPageY(it.y)) }
     }
 
-    /** 页面在画布上的可见区域（视图坐标）；页面四周的灰边不在其中。 */
-    fun visiblePageRect(): android.graphics.Rect {
+    /** 将页面坐标系下的包围盒 [minX, minY, maxX, maxY] 换算为视图局部坐标脏矩形。 */
+    fun pageBoundsToViewRect(b: FloatArray): Rect {
+        val vp = viewport
+        val pad = (4f * density).toInt()
+        val l = (floor(vp.toViewX(b[0])).toInt() - pad).coerceIn(0, max(width, 1))
+        val t = (floor(vp.toViewY(b[1])).toInt() - pad).coerceIn(0, max(height, 1))
+        val r = (ceil(vp.toViewX(b[2])).toInt() + pad).coerceIn(0, max(width, 1))
+        val bot = (ceil(vp.toViewY(b[3])).toInt() + pad).coerceIn(0, max(height, 1))
+        return Rect(l, t, r, bot)
+    }
+
+    private fun circleViewRect(px: Float, py: Float, r: Float): Rect =
+        pageBoundsToViewRect(floatArrayOf(px - r, py - r, px + r, py + r))
+
+    private fun invalidateDirty(r: Rect) {
+        if (r.left < r.right && r.top < r.bottom) {
+            @Suppress("DEPRECATION")
+            invalidate(r.left, r.top, r.right, r.bottom)
+        } else {
+            invalidate()
+        }
+    }
+
+    fun visiblePageRect(): Rect {
         val vp = viewport
         val p = page
-        if (p == null || width <= 0 || height <= 0) return android.graphics.Rect(0, 0, width, height)
-        return android.graphics.Rect(
+        if (p == null || width <= 0 || height <= 0) return Rect(0, 0, width, height)
+        return Rect(
             vp.toViewX(0f).toInt().coerceIn(0, width),
             vp.toViewY(0f).toInt().coerceIn(0, height),
-            kotlin.math.ceil(vp.toViewX(p.width.toFloat())).toInt().coerceIn(0, width),
-            kotlin.math.ceil(vp.toViewY(p.height.toFloat())).toInt().coerceIn(0, height),
+            ceil(vp.toViewX(p.width.toFloat())).toInt().coerceIn(0, width),
+            ceil(vp.toViewY(p.height.toFloat())).toInt().coerceIn(0, height),
         )
     }
 
-    /** 页面坐标是否落在页面内（容差 [slop] 页面像素）。 */
     fun isOnPage(x: Float, y: Float, slop: Float = 0f): Boolean {
         val p = page ?: return false
         return x >= -slop && y >= -slop && x <= p.width + slop && y <= p.height + slop
     }
 
-    /** 单指按在直尺或缩放小地图上时由画布处理，而不是书写。 */
     fun wantsFinger(e: MotionEvent): Boolean =
         ruler?.contains(viewport.toPageX(e.x), viewport.toPageY(e.y)) == true ||
             (viewport.isZoomed && minimapRect.contains(e.x, e.y))
@@ -376,7 +456,6 @@ class InkCanvasView @JvmOverloads constructor(
     private fun clearSelectionState() {
         selection = Selection.EMPTY
         selectionPage = null
-        previewPage = null
         previewTransform = null
     }
 
@@ -386,9 +465,7 @@ class InkCanvasView @JvmOverloads constructor(
             strokes = p.strokes.filter { it.id in selection.strokes },
             texts = p.texts.filter { it.id in selection.texts },
             images = p.images.filter { it.id in selection.images },
-            tapes = p.tapes.filter { it.id in selection.tapes },
         )
-        previewPage = null
     }
 
     private fun invalidateContent() {
@@ -419,7 +496,8 @@ class InkCanvasView @JvmOverloads constructor(
     }
 
     private fun ensureCache() {
-        val w = width; val h = height
+        val w = width
+        val h = height
         if (w <= 0 || h <= 0) return
         var bmp = cache
         if (bmp == null || bmp.width != w || bmp.height != h) {
@@ -431,7 +509,8 @@ class InkCanvasView @JvmOverloads constructor(
         }
         if (!cacheDirty && (gesturing || cacheViewport == viewport)) return
         val c = cacheCanvas ?: return
-        c.drawColor(OUTSIDE_COLOR)
+        val marginBg = if (isEink) Color.WHITE else OUTSIDE_COLOR_LCD
+        c.drawColor(marginBg)
         val p = page
         if (p != null) {
             c.save()
@@ -441,9 +520,19 @@ class InkCanvasView @JvmOverloads constructor(
                 c, p, pdfBackground,
                 hidden = selection,
                 minLine = 1f / viewport.scale,
-                playbackCutoffMs = playbackCutoffMs,
             )
             c.restore()
+            // 当页面未铺满视口时（如横向页或 PDF 比例不同），用锐利细线标示纸张边界，不铺灰雾底色
+            val vr = visiblePageRect()
+            if (vr.left > 1 || vr.top > 1 || vr.right < w - 1 || vr.bottom < h - 1) {
+                c.drawRect(
+                    vr.left.toFloat(),
+                    vr.top.toFloat(),
+                    vr.right.toFloat(),
+                    vr.bottom.toFloat(),
+                    pageFramePaint,
+                )
+            }
         }
         cacheViewport = viewport
         cacheDirty = false
@@ -457,7 +546,7 @@ class InkCanvasView @JvmOverloads constructor(
         if (cv == null || cv == viewport) {
             canvas.drawBitmap(bmp, 0f, 0f, null)
         } else {
-            canvas.drawColor(OUTSIDE_COLOR)
+            canvas.drawColor(if (isEink) Color.WHITE else OUTSIDE_COLOR_LCD)
             val k = viewport.scale / cv.scale
             cacheMatrix.reset()
             cacheMatrix.setScale(k, k)
@@ -469,14 +558,16 @@ class InkCanvasView @JvmOverloads constructor(
         canvas.save()
         canvas.concat(matrixFor(viewport, pageMatrix))
 
-        val selPage = previewPage ?: selectionPage
+        val selPage = selectionPage
         if (selPage != null && !selection.isEmpty) {
-            renderer.drawContent(canvas, selPage)
-            SelectionOps.bounds(selPage, selection)?.let { b ->
-                val tf = previewTransform
-                if (tf != null) {
+            val tf = previewTransform
+            if (tf != null) {
+                SelectionOps.bounds(selPage, selection)?.let { b ->
                     drawTransformedWireframe(canvas, b, tf, scale)
-                } else {
+                }
+            } else {
+                renderer.drawContent(canvas, selPage)
+                SelectionOps.bounds(selPage, selection)?.let { b ->
                     drawSelectionFrame(canvas, b, scale)
                 }
             }
@@ -488,20 +579,6 @@ class InkCanvasView @JvmOverloads constructor(
             if (p != null) canvas.clipRect(0f, 0f, p.width.toFloat(), p.height.toFloat())
             renderer.drawStroke(canvas, s)
             canvas.restore()
-        }
-
-        if (laserTrails.isNotEmpty()) {
-            for (trail in laserTrails) {
-                if (trail.points.size < 2) continue
-                overlayPath.reset()
-                overlayPath.moveTo(trail.points[0].x, trail.points[0].y)
-                for (i in 1 until trail.points.size) overlayPath.lineTo(trail.points[i].x, trail.points[i].y)
-                // 墨水屏高对比静态双线指示（无逐帧半透明闪烁）
-                laserPaint.color = StrokePainter.parseColor(trail.color)
-                laserPaint.alpha = 255
-                laserPaint.strokeWidth = 4.5f / scale
-                canvas.drawPath(overlayPath, laserPaint)
-            }
         }
 
         if (lassoPoints.size > 1) {
@@ -521,11 +598,14 @@ class InkCanvasView @JvmOverloads constructor(
 
         canvas.restore()
 
-        // 墨水屏优化：手势拖拽中途不重绘小地图，仅在手势静止（!gesturing）且放大超过 115% 时静态显示
         if (!gesturing && viewport.zoom > 1.15f) {
             drawMinimap(canvas)
         } else if (!viewport.isZoomed) {
             minimapRect.setEmpty()
+        }
+
+        spaceSplitY?.let { split ->
+            drawSpaceGuide(canvas, split, spaceDeltaY)
         }
 
         if (afterDrawActions.isNotEmpty()) {
@@ -538,25 +618,23 @@ class InkCanvasView @JvmOverloads constructor(
     private fun drawMinimap(canvas: Canvas) {
         val p = page ?: return
         if (p.width <= 0 || p.height <= 0) return
-        val maxSide = 96f * density
+        val maxSide = 92f * density
         val ratio = p.width.toFloat() / p.height.toFloat()
         val mapW = if (ratio >= 1f) maxSide else maxSide * ratio
         val mapH = if (ratio >= 1f) maxSide / ratio else maxSide
-        val margin = 14f * density
+        val margin = 12f * density
         val left = width - mapW - margin
         val top = height - mapH - margin
         minimapRect.set(left, top, left + mapW, top + mapH)
 
-        // 墨水屏高对比纯白背景与 2dp 纯黑实线边框（消除半透明灰雾）
         minimapPaint.style = Paint.Style.FILL
         minimapPaint.color = Color.WHITE
-        canvas.drawRoundRect(minimapRect, 4f * density, 4f * density, minimapPaint)
+        canvas.drawRect(minimapRect, minimapPaint)
         minimapPaint.style = Paint.Style.STROKE
         minimapPaint.strokeWidth = 1.8f * density
         minimapPaint.color = Color.parseColor("#09090B")
-        canvas.drawRoundRect(minimapRect, 4f * density, 4f * density, minimapPaint)
+        canvas.drawRect(minimapRect, minimapPaint)
 
-        // 当前视口在整页中的比例框
         val vx0 = (viewport.toPageX(0f) / p.width).coerceIn(0f, 1f)
         val vy0 = (viewport.toPageY(0f) / p.height).coerceIn(0f, 1f)
         val vx1 = (viewport.toPageX(width.toFloat()) / p.width).coerceIn(0f, 1f)
@@ -567,10 +645,115 @@ class InkCanvasView @JvmOverloads constructor(
             left + vx1 * mapW,
             top + vy1 * mapH,
         )
-        minimapPaint.style = Paint.Style.STROKE
         minimapPaint.strokeWidth = 2.2f * density
-        minimapPaint.color = Color.parseColor("#09090B")
         canvas.drawRect(vr, minimapPaint)
+    }
+
+    private fun spaceGuideViewRect(splitY: Float, deltaY: Float): Rect {
+        val vr = visiblePageRect()
+        val y0 = viewport.toViewY(splitY)
+        val y1 = viewport.toViewY(splitY + deltaY)
+        val pillMargin = 20f * density
+        val maxH = max(height.toFloat(), pillMargin * 2f)
+        val pillCy = y1.coerceIn(pillMargin, maxH - pillMargin)
+        val padY = (24f * density).toInt()
+        val padX = (10f * density).toInt()
+        val minY = min(min(y0, y1), pillCy)
+        val maxY = max(max(y0, y1), pillCy)
+        val l = (vr.left - padX).coerceIn(0, max(width, 1))
+        val t = (floor(minY).toInt() - padY).coerceIn(0, max(height, 1))
+        val r = (vr.right + padX).coerceIn(0, max(width, 1))
+        val b = (ceil(maxY).toInt() + padY).coerceIn(0, max(height, 1))
+        return Rect(l, t, r, b)
+    }
+
+    private fun drawSpaceGuide(canvas: Canvas, splitY: Float, deltaY: Float) {
+        val vr = visiblePageRect()
+        val left = vr.left.toFloat()
+        val right = vr.right.toFloat()
+        if (right <= left || height <= 0) return
+
+        val y0 = viewport.toViewY(splitY)
+        val y1 = viewport.toViewY(splitY + deltaY)
+        val bandTop = min(y0, y1)
+        val bandBottom = max(y0, y1)
+
+        canvas.save()
+        canvas.clipRect(left, 0f, right, height.toFloat())
+
+        if (bandBottom - bandTop > 2f * density) {
+            if (!isEink) {
+                canvas.drawRect(left, bandTop, right, bandBottom, spaceBandFillPaint)
+            } else {
+                val inset = 6f * density
+                if (right - left > inset * 4f) {
+                    canvas.drawLine(left + inset, bandTop, left + inset, bandBottom, spaceDashedPaint)
+                    canvas.drawLine(right - inset, bandTop, right - inset, bandBottom, spaceDashedPaint)
+                }
+            }
+        }
+
+        // 起始分割位置：1.5dp 虚线
+        canvas.drawLine(left, y0, right, y0, spaceDashedPaint)
+
+        // 目标手柄位置：2dp 纯黑实线
+        canvas.drawLine(left, y1, right, y1, spaceHandlePaint)
+
+        // 手柄线左右两侧绘制上下双向折角箭头
+        val arrowMargin = 22f * density
+        val arrowHalfW = 4.5f * density
+        val arrowOffset = 5.5f * density
+        val arrowH = 4.0f * density
+        if (right - left > arrowMargin * 4f) {
+            drawUpDownChevrons(canvas, left + arrowMargin, y1, arrowHalfW, arrowOffset, arrowH)
+            drawUpDownChevrons(canvas, right - arrowMargin, y1, arrowHalfW, arrowOffset, arrowH)
+        }
+
+        // 居中高对比纯黑胶囊标签
+        val label = when {
+            deltaY > 4f -> "+${deltaY.roundToInt()} px · 插入空间"
+            deltaY < -4f -> "${deltaY.roundToInt()} px · 收缩空间"
+            else -> "上下拖动以插入/收缩空间"
+        }
+        val textW = spaceBadgeTextPaint.measureText(label)
+        val pillW = min(textW + 24f * density, max(right - left - 16f * density, 60f * density))
+        val pillH = 26f * density
+        val pillCx = (left + right) / 2f
+        val pillMargin = 20f * density
+        val pillCy = y1.coerceIn(pillMargin, max(height.toFloat() - pillMargin, pillMargin))
+
+        spaceBadgeRect.set(
+            pillCx - pillW / 2f,
+            pillCy - pillH / 2f,
+            pillCx + pillW / 2f,
+            pillCy + pillH / 2f,
+        )
+        canvas.drawRoundRect(spaceBadgeRect, pillH / 2f, pillH / 2f, handleFill)
+        canvas.drawRoundRect(spaceBadgeRect, pillH / 2f, pillH / 2f, spaceBadgeStrokePaint)
+
+        val fm = spaceBadgeTextPaint.fontMetrics
+        val baseline = pillCy - (fm.ascent + fm.descent) / 2f
+        canvas.drawText(label, pillCx, baseline, spaceBadgeTextPaint)
+
+        canvas.restore()
+    }
+
+    private fun drawUpDownChevrons(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        halfW: Float,
+        offset: Float,
+        height: Float,
+    ) {
+        overlayPath.reset()
+        overlayPath.moveTo(cx - halfW, cy - offset)
+        overlayPath.lineTo(cx, cy - offset - height)
+        overlayPath.lineTo(cx + halfW, cy - offset)
+        overlayPath.moveTo(cx - halfW, cy + offset)
+        overlayPath.lineTo(cx, cy + offset + height)
+        overlayPath.lineTo(cx + halfW, cy + offset)
+        canvas.drawPath(overlayPath, spaceHandlePaint)
     }
 
     private fun setDashed(p: Paint, scale: Float) {
@@ -584,16 +767,13 @@ class InkCanvasView @JvmOverloads constructor(
         canvas.drawRect(b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad, overlayStroke)
         overlayStroke.pathEffect = null
         val r = HANDLE_DP * density / scale / 2f
-        // 右下角缩放手柄
         canvas.drawRect(b[2] + pad - r, b[3] + pad - r, b[2] + pad + r, b[3] + pad + r, handleFill)
-        // 顶部旋转手柄
         val cx = (b[0] + b[2]) / 2f
         val ry = b[1] - pad - ROTATE_OFFSET_DP * density / scale
         canvas.drawLine(cx, b[1] - pad, cx, ry, overlayStroke)
         canvas.drawCircle(cx, ry, r, handleFill)
     }
 
-    /** 墨水屏套索变换线框代理：拖拽/缩放/旋转中途仅绘制高对比变换线框与十字准星，避免每帧重算矢量曲线。 */
     private fun drawTransformedWireframe(canvas: Canvas, b: FloatArray, tf: Affine, scale: Float) {
         val pad = 8f * density / scale
         val l = b[0] - pad; val t = b[1] - pad; val r = b[2] + pad; val bot = b[3] + pad
@@ -606,7 +786,6 @@ class InkCanvasView @JvmOverloads constructor(
         setDashed(overlayStroke, scale)
         canvas.drawPath(overlayPath, overlayStroke)
         overlayStroke.pathEffect = null
-        // 中心十字准星与四角锚点
         val mx = (l + r) / 2f; val my = (t + bot) / 2f
         val cx = tf.mapX(mx, my); val cy = tf.mapY(mx, my)
         val cross = 6f * density / scale
@@ -624,7 +803,6 @@ class InkCanvasView @JvmOverloads constructor(
         overlayStroke.pathEffect = null
         overlayStroke.strokeWidth = 2.0f * density / scale
         canvas.drawPath(overlayPath, overlayStroke)
-        // 刻度：沿上边缘每 20 像素一格，每 100 像素一长格
         val ux = (c[1].first - c[0].first) / r.length
         val uy = (c[1].second - c[0].second) / r.length
         val nx = -uy; val ny = ux
@@ -637,7 +815,6 @@ class InkCanvasView @JvmOverloads constructor(
             canvas.drawLine(x, y, x + nx * len, y + ny * len, overlayStroke)
             a += 20f; i++
         }
-        // 中央实时角度胶囊读数（量角器指示）
         val badgeW = 64f * density / scale
         val badgeH = 22f * density / scale
         canvas.save()
@@ -651,7 +828,7 @@ class InkCanvasView @JvmOverloads constructor(
         canvas.restore()
     }
 
-    // region 触摸
+    // region 手势与精准防误触状态机
 
     private enum class Mode { NONE, PAN, PINCH, MINIMAP, RULER, RULER_ROTATE, SEL_MOVE, SEL_SCALE, SEL_ROTATE }
 
@@ -672,9 +849,9 @@ class InkCanvasView @JvmOverloads constructor(
 
     private var rejected = false
     private var panStarted = false
-    private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop * 2f
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop * 2f
     private var penDown = false
-    private var lastPenTime = 0L
+    private var lastPenUpUptime = 0L
 
     private var selStartX = 0f
     private var selStartY = 0f
@@ -682,29 +859,28 @@ class InkCanvasView @JvmOverloads constructor(
     private var selPivotY = 0f
 
     fun setPenDown(down: Boolean) {
-        if (!down && !penDown) return
+        if (penDown && !down) {
+            lastPenUpUptime = SystemClock.uptimeMillis()
+        }
         penDown = down
-        lastPenTime = android.os.SystemClock.uptimeMillis()
     }
 
     fun isPenDown(): Boolean = penDown
 
-    fun notePenNear() {
-        lastPenTime = android.os.SystemClock.uptimeMillis()
-    }
-
-    private fun penRecentlyActive(): Boolean =
-        penDown || android.os.SystemClock.uptimeMillis() - lastPenTime < PALM_WINDOW_MS
+    /** 笔尖实际在屏幕上，或刚刚提笔不超过 180ms（防止提笔瞬间贴屏手掌触发误撤销/误翻页，但不因悬停锁死手指）。 */
+    private fun penActivelyWriting(): Boolean =
+        penDown || (lastPenUpUptime > 0L && SystemClock.uptimeMillis() - lastPenUpUptime < PALM_POST_PEN_MS)
 
     private fun isPalm(e: MotionEvent): Boolean {
         val limit = PALM_DP * density
         if ((0 until e.pointerCount).any { idx ->
             e.getToolType(idx) == TOOL_TYPE_PALM ||
                 (e.getTouchMajor(idx) > 0f && e.getTouchMajor(idx) > limit) ||
-                e.getSize(idx) > 0.25f
+                e.getSize(idx) > 0.28f
         }) return true
 
-        if (e.pointerCount >= 2 && distance(e) > MAX_MULTI_TAP_DIST_DP * density) {
+        // 鱼际与小指同时大跨度压在屏幕上时拒绝识别为双指点击撤销
+        if (e.pointerCount >= 2 && mode == Mode.NONE && distance(e) > MAX_MULTI_TAP_DIST_DP * density * 2.2f) {
             return true
         }
         return false
@@ -715,7 +891,7 @@ class InkCanvasView @JvmOverloads constructor(
         val isStylus = tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER
         if (isStylus && selection.isEmpty) return false
         if (!isStylus && !selection.isEmpty && event.actionMasked == MotionEvent.ACTION_DOWN &&
-            (isPalm(event) || penRecentlyActive())
+            (isPalm(event) || penActivelyWriting())
         ) {
             rejected = true
         }
@@ -734,7 +910,7 @@ class InkCanvasView @JvmOverloads constructor(
     fun handleGesture(e: MotionEvent): Boolean {
         val action = e.actionMasked
         if (action == MotionEvent.ACTION_DOWN) rejected = false
-        if (!rejected && (isPalm(e) || penRecentlyActive())) rejectGesture()
+        if (!rejected && (isPalm(e) || penActivelyWriting())) rejectGesture()
         if (rejected) {
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 rejected = false
@@ -751,15 +927,14 @@ class InkCanvasView @JvmOverloads constructor(
                     if (mode == Mode.RULER) {
                         mode = Mode.RULER_ROTATE
                         lastAngle = angle(e)
-                        com.adnote.pen.EinkRefresher.enterFastInteractiveMode(this)
+                        EinkRefresher.enterFastInteractiveMode(this)
                     } else {
                         mode = Mode.PINCH
-                        previewPage = null
                         pinchStartDist = max(distance(e), 1f)
                         pinchStartVp = viewport
                         focusStartX = focusX(e); focusStartY = focusY(e)
                         gesturing = true
-                        com.adnote.pen.EinkRefresher.enterFastInteractiveMode(this)
+                        EinkRefresher.enterFastInteractiveMode(this)
                     }
                 }
             }
@@ -778,7 +953,7 @@ class InkCanvasView @JvmOverloads constructor(
                         }
                         if (next != vp) {
                             gesturing = true
-                            com.adnote.pen.EinkRefresher.enterFastInteractiveMode(this)
+                            EinkRefresher.enterFastInteractiveMode(this)
                             applyViewport(next, notify = false)
                         }
                     }
@@ -789,12 +964,12 @@ class InkCanvasView @JvmOverloads constructor(
                         applyViewport(next, notify = false)
                     }
                     Mode.RULER -> ruler?.let {
-                        com.adnote.pen.EinkRefresher.enterFastInteractiveMode(this)
+                        EinkRefresher.enterFastInteractiveMode(this)
                         ruler = it.moved((x - lastX) / viewport.scale, (y - lastY) / viewport.scale)
                         invalidate()
                     }
                     Mode.RULER_ROTATE -> if (e.pointerCount >= 2) ruler?.let {
-                        com.adnote.pen.EinkRefresher.enterFastInteractiveMode(this)
+                        EinkRefresher.enterFastInteractiveMode(this)
                         val a = angle(e)
                         ruler = it.rotated(a - lastAngle).withMagneticSnap()
                         lastAngle = a
@@ -834,7 +1009,7 @@ class InkCanvasView @JvmOverloads constructor(
             panY = targetPageY * viewport.scale - height / 2f,
         ).clamped()
         gesturing = true
-        com.adnote.pen.EinkRefresher.enterFastInteractiveMode(this)
+        EinkRefresher.enterFastInteractiveMode(this)
         applyViewport(next, notify = false)
     }
 
@@ -863,16 +1038,17 @@ class InkCanvasView @JvmOverloads constructor(
         val tapSlop = 12f * density
         if (maxPointers >= 2) {
             val fingersClose = pinchStartDist <= MAX_MULTI_TAP_DIST_DP * density
-            if (!stylusOnly && fingersClose && !penRecentlyActive() &&
-                duration < MULTI_TAP_MS && travel < 40f * density &&
+            if (fingersClose && !penActivelyWriting() &&
+                duration < MULTI_TAP_MS && travel < 36f * density &&
                 (mode == Mode.PAN || mode == Mode.PINCH || mode == Mode.NONE)
             ) {
                 pinchStartVp?.let { applyViewport(it, notify = false) }
                 listener?.onMultiFingerTap(maxPointers)
             }
         } else if (mode == Mode.PAN) {
-            val dx = e.x - downX; val dy = e.y - downY
-            if (!stylusOnly && !viewport.isZoomed && abs(dx) > SWIPE_MIN_DP * density && abs(dx) > abs(dy) * 1.5f) {
+            val dx = e.x - downX
+            val dy = e.y - downY
+            if (!viewport.isZoomed && abs(dx) > SWIPE_MIN_DP * density && abs(dx) > abs(dy) * 1.5f) {
                 listener?.onSwipe(if (dx < 0) 1 else -1)
             } else if (abs(dx) < tapSlop && abs(dy) < tapSlop && duration < TAP_MS) {
                 if (e.eventTime - lastTapTime < DOUBLE_TAP_MS && viewport.isZoomed) {
@@ -885,7 +1061,7 @@ class InkCanvasView @JvmOverloads constructor(
             }
         }
         if (mode == Mode.RULER || mode == Mode.RULER_ROTATE) {
-            com.adnote.pen.EinkRefresher.exitFastInteractiveMode(this)
+            EinkRefresher.exitFastInteractiveMode(this)
             ruler?.let { listener?.onRulerMoved(it) }
         }
         endViewportGesture()
@@ -899,7 +1075,7 @@ class InkCanvasView @JvmOverloads constructor(
 
     private fun endViewportGesture() {
         pinchStartVp = null
-        com.adnote.pen.EinkRefresher.exitFastInteractiveMode(this)
+        EinkRefresher.exitFastInteractiveMode(this)
         if (gesturing) {
             gesturing = false
             listener?.onViewportChanged(viewport)
@@ -935,32 +1111,29 @@ class InkCanvasView @JvmOverloads constructor(
                     }
                 }
                 if (mode.isSelection()) {
-                    com.adnote.pen.EinkRefresher.enterFastInteractiveMode(this)
+                    EinkRefresher.enterFastInteractiveMode(this)
                 }
             }
             MotionEvent.ACTION_MOVE -> {
                 val t = selectionTransform(px, py) ?: return true
-                // 墨水屏线框代理：MOVE 阶段仅更新变换矩阵绘制高速虚线框，不执行全量矢量重算
                 previewTransform = t
                 invalidate()
             }
             MotionEvent.ACTION_UP -> {
-                com.adnote.pen.EinkRefresher.exitFastInteractiveMode(this)
+                EinkRefresher.exitFastInteractiveMode(this)
                 val t = selectionTransform(px, py)
                 val moved = hypot(px - selStartX, py - selStartY) > 2f / viewport.scale
                 previewTransform = null
                 if (t != null && moved) {
                     listener?.onSelectionTransformed(t)
                 } else {
-                    previewPage = null
                     invalidate()
                 }
                 mode = Mode.NONE
             }
             MotionEvent.ACTION_CANCEL -> {
-                com.adnote.pen.EinkRefresher.exitFastInteractiveMode(this)
+                EinkRefresher.exitFastInteractiveMode(this)
                 previewTransform = null
-                previewPage = null
                 mode = Mode.NONE
                 invalidate()
             }
@@ -992,7 +1165,6 @@ class InkCanvasView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        removeCallbacks(laserCleanupRunnable)
         cache?.recycle()
         cache = null
         cacheCanvas = null
@@ -1001,16 +1173,15 @@ class InkCanvasView @JvmOverloads constructor(
 
     companion object {
         private const val TOOL_TYPE_PALM = 5
-        private const val SWIPE_MIN_DP = 80f
-        private const val PALM_DP = 20f
-        private const val PALM_WINDOW_MS = 2000L
-        private const val MAX_MULTI_TAP_DIST_DP = 70f
+        private const val SWIPE_MIN_DP = 72f
+        private const val PALM_DP = 22f
+        private const val PALM_POST_PEN_MS = 180L
+        private const val MAX_MULTI_TAP_DIST_DP = 96f
         private const val TAP_MS = 300L
         private const val DOUBLE_TAP_MS = 350L
-        private const val MULTI_TAP_MS = 350L
-        private const val HANDLE_DP = 22f
+        private const val MULTI_TAP_MS = 360L
+        private const val HANDLE_DP = 24f
         private const val ROTATE_OFFSET_DP = 28f
-        private const val LASER_HOLD_STATIC_MS = 900L
-        private val OUTSIDE_COLOR = Color.parseColor("#E5E7EB")
+        private val OUTSIDE_COLOR_LCD = Color.parseColor("#F4F4F5")
     }
 }

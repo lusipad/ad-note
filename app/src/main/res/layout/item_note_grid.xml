@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/bg_card_note"
+    android:padding="10dp"
+    android:layout_marginBottom="10dp"
+    android:layout_marginHorizontal="5dp"
+    android:clickable="true"
+    android:focusable="true">
+
+    <!-- 纸面缩略图预览区（真实手写首页笔迹 + 4dp 左侧装订书脊 + 右下页数胶囊） -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="172dp"
+        android:background="@drawable/bg_page_thumb"
+        android:padding="1dp">
+
+        <ImageView
+            android:id="@+id/ivThumb"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            android:background="@color/white"
+            android:contentDescription="笔记首页预览" />
+
+        <!-- 锁定笔记隐私遮罩 -->
+        <TextView
+            android:id="@+id/tvLockedCover"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:background="@color/white"
+            android:text="[PIN 已锁定]"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:textColor="@color/text_secondary"
+            android:visibility="gone" />
+
+        <!-- 左侧 4dp 笔记本装订书脊（Editorial Stationery 2.0 触感） -->
+        <View
+            android:id="@+id/viewCover"
+            android:layout_width="4dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="start"
+            android:background="@color/gray_mid" />
+
+        <!-- 左上角多选勾选框或 PDF 徽标（避开左侧 4dp 书脊） -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="10dp"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/tvBatchCheck"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:gravity="center"
+                android:background="@drawable/bg_selection_bar"
+                android:text="☐"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:textColor="@color/text_primary"
+                android:layout_marginEnd="4dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvPdfBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="PDF"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:textColor="@color/badge_pdf_text"
+                android:background="@drawable/bg_badge_pdf"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- 右上角星标置顶按钮 -->
+        <TextView
+            android:id="@+id/btnStar"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_gravity="top|end"
+            android:layout_margin="4dp"
+            android:gravity="center"
+            android:background="@drawable/bg_selection_bar"
+            android:text="☆"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:textColor="@color/text_primary"
+            android:contentDescription="星标置顶" />
+
+        <!-- 右下角页数角标胶囊 -->
+        <TextView
+            android:id="@+id/tvPageBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="6dp"
+            android:background="@drawable/bg_badge_sync"
+            android:text="1 页"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:textColor="@color/text_primary" />
+    </FrameLayout>
+
+    <!-- 标题行 -->
+    <TextView
+        android:id="@+id/tvTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="9dp"
+        android:text="笔记标题"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:textColor="@color/text_primary"
+        android:singleLine="true"
+        android:ellipsize="end" />
+
+    <!-- 紧凑元数据行（目录 · 相对时间 + 待同步标记） -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/tvMeta"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="收件箱 · 刚刚"
+            android:textSize="11sp"
+            android:textColor="@color/text_tertiary"
+            android:singleLine="true"
+            android:ellipsize="end" />
+
+        <TextView
+            android:id="@+id/tvSyncDot"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:text="待同步"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:textColor="@color/text_secondary"
+            android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>

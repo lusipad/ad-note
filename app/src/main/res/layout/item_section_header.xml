@@ -5,29 +5,40 @@
     android:orientation="horizontal"
     android:gravity="center_vertical"
     android:background="@drawable/bg_section_header"
-    android:paddingHorizontal="14dp"
+    android:paddingStart="12dp"
+    android:paddingEnd="14dp"
     android:paddingVertical="10dp"
-    android:layout_marginTop="8dp"
+    android:layout_marginTop="6dp"
     android:layout_marginBottom="6dp"
     android:clickable="true"
     android:focusable="true">
+
+    <!-- Editorial 左侧竖线装饰 -->
+    <View
+        android:layout_width="3dp"
+        android:layout_height="16dp"
+        android:background="@color/brand_black"
+        android:layout_marginEnd="10dp" />
 
     <TextView
         android:id="@+id/tvSectionTitle"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:text="📁 文件夹名称"
+        android:text="文件夹名称"
         android:textSize="14sp"
         android:textStyle="bold"
-        android:textColor="@color/text_primary" />
+        android:textColor="@color/text_primary"
+        android:singleLine="true"
+        android:ellipsize="end" />
 
     <TextView
         android:id="@+id/tvSectionCount"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="3 篇"
-        android:textSize="12sp"
+        android:textSize="11sp"
+        android:textStyle="bold"
         android:textColor="@color/text_secondary"
         android:background="@drawable/bg_chip_unselected"
         android:paddingHorizontal="8dp"
@@ -36,10 +47,10 @@
 
     <Button
         android:id="@+id/btnSectionAdd"
-        android:layout_width="28dp"
-        android:layout_height="28dp"
-        android:text="+"
-        android:textSize="15sp"
+        android:layout_width="32dp"
+        android:layout_height="30dp"
+        android:text="＋"
+        android:textSize="14sp"
         android:textStyle="bold"
         android:textColor="@color/text_primary"
         android:background="@drawable/bg_chip_unselected"
@@ -51,10 +62,10 @@
 
     <TextView
         android:id="@+id/tvSectionToggle"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
         android:text="▼"
-        android:textSize="11sp"
+        android:textSize="12sp"
         android:gravity="center"
-        android:textColor="@color/text_secondary" />
+        android:textColor="@color/text_primary" />
 </LinearLayout>

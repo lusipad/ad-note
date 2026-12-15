@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Horizontal split line -->
+    <path
+        android:fillColor="@color/text_primary"
+        android:pathData="M3,11h18v2H3V11z" />
+    <!-- Upward arrow above split line -->
+    <path
+        android:fillColor="@color/text_primary"
+        android:pathData="M12,2.5l-4,4h2.75v3h2.5v-3H16L12,2.5z" />
+    <!-- Downward arrow below split line -->
+    <path
+        android:fillColor="@color/text_primary"
+        android:pathData="M12,21.5l4,-4h-2.75v-3h-2.5v3H8L12,21.5z" />
+</vector>

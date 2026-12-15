@@ -7,27 +7,20 @@
     android:background="@color/bg_surface">
 
     <TextView
-        android:id="@+id/tvEraserModeLabel"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="擦除方式"
-        android:textSize="12sp"
+        android:textSize="13sp"
         android:textStyle="bold"
-        android:textColor="@color/text_secondary"
+        android:textColor="@color/text_primary"
         android:layout_marginBottom="8dp" />
 
-    <HorizontalScrollView
-        android:id="@+id/scrollEraserModeChips"
+    <LinearLayout
+        android:id="@+id/layoutEraserModeChips"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:scrollbars="none"
-        android:layout_marginBottom="16dp">
-        <LinearLayout
-            android:id="@+id/layoutEraserModeChips"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal" />
-    </HorizontalScrollView>
+        android:orientation="horizontal"
+        android:layout_marginBottom="6dp" />
 
     <TextView
         android:id="@+id/tvEraserModeHint"
@@ -35,47 +28,30 @@
         android:layout_height="wrap_content"
         android:textSize="12sp"
         android:textColor="@color/text_tertiary"
-        android:layout_marginTop="-8dp"
         android:layout_marginBottom="16dp" />
 
     <TextView
-        android:id="@+id/tvEraserSizeLabel"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="橡皮大小"
-        android:textSize="12sp"
+        android:text="橡皮范围（离散档位 · 点按即选）"
+        android:textSize="13sp"
         android:textStyle="bold"
-        android:textColor="@color/text_secondary"
+        android:textColor="@color/text_primary"
         android:layout_marginBottom="8dp" />
 
     <HorizontalScrollView
-        android:id="@+id/scrollEraserSizeChips"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:overScrollMode="never"
         android:scrollbars="none"
         android:layout_marginBottom="8dp">
         <LinearLayout
             android:id="@+id/layoutEraserSizeChips"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical" />
+            android:orientation="horizontal" />
     </HorizontalScrollView>
 
-    <SeekBar
-        android:id="@+id/seekEraserSize"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="4dp" />
-
-    <TextView
-        android:id="@+id/tvEraserSizeValue"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:textSize="12sp"
-        android:textColor="@color/text_tertiary" />
-
-    <!-- 按屏幕上的实际大小显示橡皮范围 -->
     <com.adnote.ui.EraserPreviewView
         android:id="@+id/eraserPreview"
         android:layout_width="match_parent"
@@ -85,7 +61,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="提示：文石等设备可直接用笔尾或笔身按键擦除，同样遵循以上设置。"
+        android:text="文石设备可直接用笔尾橡皮或按住笔身侧键擦除。"
         android:textSize="12sp"
         android:textColor="@color/text_tertiary"
         android:layout_marginBottom="16dp" />
@@ -93,11 +69,12 @@
     <Button
         android:id="@+id/btnClearPage"
         android:layout_width="wrap_content"
-        android:layout_height="36dp"
-        android:text="清空本页笔迹"
+        android:layout_height="40dp"
+        android:text="清空本页全部内容"
         android:textSize="13sp"
+        android:textStyle="bold"
         android:textColor="@color/text_primary"
         android:background="@drawable/bg_button_secondary"
-        android:paddingHorizontal="14dp"
+        android:paddingHorizontal="16dp"
         android:stateListAnimator="@null" />
 </LinearLayout>
